@@ -23,7 +23,7 @@ const OUTLINE = '#0d0e13';
  * @property {number | null} [hoverCell]
  * @property {number | null} [hoverPoint] Circle under the pointer.
  * @property {number | null} [hoverRoad] Road slot under the pointer.
- * @property {{point: number, type: 'settlement' | 'castle' | 'port'} | null} [ghost] Building a click would place, drawn faded.
+ * @property {{point: number, type: 'settlement' | 'castle' | 'cannon' | 'port'} | null} [ghost] Building a click would place, drawn faded.
  * @property {number} [player] Active player (color of slots and ghosts).
  */
 
@@ -229,7 +229,7 @@ function drawPointCircle(ctx, id, hover, hasBuilding) {
 /**
  * @param {CanvasRenderingContext2D} ctx
  * @param {number} point
- * @param {'settlement' | 'castle' | 'port'} type
+ * @param {'settlement' | 'castle' | 'cannon' | 'port'} type
  * @param {string} color
  * @param {number} alpha
  */
@@ -262,6 +262,13 @@ function drawBuilding(ctx, point, type, color, alpha) {
       ctx.lineTo(left + w / 5, top);
     }
     ctx.lineTo(x + w / 2, y + h / 2);
+  } else if (type === 'cannon') {
+    // Cannon: a wheel with a barrel pointing up and right.
+    ctx.arc(x - s * 0.25, y + s * 0.35, s * 0.6, 0, Math.PI * 2);
+    ctx.moveTo(x - s * 0.6, y - s * 0.05);
+    ctx.lineTo(x + s * 0.75, y - s * 0.95);
+    ctx.lineTo(x + s * 1.05, y - s * 0.5);
+    ctx.lineTo(x - s * 0.2, y + s * 0.45);
   } else {
     // Port: a circle with an anchor mark.
     ctx.arc(x, y, s, 0, Math.PI * 2);

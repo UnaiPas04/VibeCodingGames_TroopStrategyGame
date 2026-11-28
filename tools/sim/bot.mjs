@@ -29,11 +29,11 @@ import { blockerOf, buildingsOf, roadsOf, troopsOf, troopsOnBoard } from '../../
 
 /** @type {Record<string, Style>} */
 export const STYLES = {
-  balanced: { name: 'balanced', production: 6, card: 0.35, road: 0.2, site: 0.4, building: { settlement: 2, castle: 4, port: 4 }, troop: 0.15, support: 0.6, minGain: 0.05 },
+  balanced: { name: 'balanced', production: 6, card: 0.35, road: 0.2, site: 0.4, building: { settlement: 2, castle: 4, cannon: 3, port: 4 }, troop: 0.3, support: 0.6, minGain: 0.05 },
   // Builds wide and keeps few troops.
-  expander: { name: 'expander', production: 6, card: 0.3, road: 0.4, site: 0.6, building: { settlement: 2.5, castle: 3, port: 3 }, troop: 0.1, support: 0.3, minGain: 0.05 },
+  expander: { name: 'expander', production: 6, card: 0.3, road: 0.4, site: 0.6, building: { settlement: 2.5, castle: 3, cannon: 2, port: 3 }, troop: 0.2, support: 0.3, minGain: 0.05 },
   // Many troops: blocks cells and attacks buildings.
-  warlord: { name: 'warlord', production: 5, card: 0.25, road: 0.2, site: 0.3, building: { settlement: 2, castle: 4, port: 4 }, troop: 0.25, support: 1.2, minGain: 0.05 }
+  warlord: { name: 'warlord', production: 5, card: 0.25, road: 0.2, site: 0.3, building: { settlement: 2, castle: 4, cannon: 5, port: 3 }, troop: 0.5, support: 1.2, minGain: 0.05 }
 };
 
 /** Ways to roll each sum with two dice, ignoring the rerolled sums (2, 7, 12): 28 in total. */
@@ -132,7 +132,7 @@ function candidates(s) {
     for (const c of pointChoices(s, p)) {
       if (c.kind === 'action') out.push(c.action);
       else if (c.kind === 'move-settlement') for (const to of settlementDestinations(s, p)) out.push({ type: 'move-settlement', from: p, to });
-      else if (c.kind === 'attack-building') out.push({ type: 'attack-building', from: c.from, target: c.target });
+      else if (c.kind === 'attack-building') out.push({ type: 'attack-building', target: c.target });
     }
   }
   for (let cell = 0; cell < CELL_COUNT; cell++) {
@@ -162,11 +162,11 @@ function fightChance(s, a) {
   if (a.type === 'attack') {
     const b = attackBonuses(s, a.target, a.defender);
     const helpers = a.from === a.target ? 0 : troopsOf(s, a.target, s.current);
-    return winChance(a.count + helpers + b.attackerBonus - (troopsOf(s, a.target, a.defender) + b.defenderBonus));
+    return winChance((a.count + helpers - troopsOf(s, a.target, a.defender)) * TROOPS.fightValue + b.attackerBonus - b.defenderBonus);
   }
   if (a.type === 'attack-building') {
-    const f = buildingFight(s, a.from, a.target);
-    return winChance(f.attackerBonus + f.attackerSupport - (f.defenderBonus + f.defenderSupport));
+    const f = buildingFight(s, a.target);
+    return winChance(f.attackerBuildings - f.defenderBuildings + (f.attackerTroops - f.defenderTroops) * TROOPS.fightValue);
   }
   return 1;
 }

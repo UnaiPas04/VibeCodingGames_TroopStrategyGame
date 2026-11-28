@@ -18,14 +18,14 @@ Build: roads, then settlements, then promotions. Troops protect them and attack 
 
 | Action | Mouse | Keyboard |
 | ------ | ----- | -------- |
-| Place your start building (setup) | Click any free intersection | – |
+| Place your start castle (setup) | Click a free inner intersection (not next to another castle) | – |
 | Build a road | Click a dashed mark in the middle of a cell side (one click; the pointer shows the cost) | – |
 | Build a settlement | Click a circle on an intersection next to your road (one click) | – |
-| Promote, trade at a port, move a settlement | Click the ring around your building, then pick in the popup (moving: then click the destination) | Tab, Enter |
-| Recruit 4 troops | Click a cell next to your castle (one click) | – |
+| Promote (castle, cannon or port), trade at a port, move a settlement | Click the ring around your building, then pick in the popup (moving: then click the destination) | Tab, Enter |
+| Recruit 2 troops | Click a cell next to your castle (one click) | – |
 | Move troops | Click one of your cells (all its troops are picked: change the number with − + or the mouse wheel), then a highlighted cell (next to one of your buildings); a box shows the price: Accept, or click the same cell again | Accept: Enter |
 | Troop attack | With troops selected, click a red neighboring cell (your troops already there help); or, in the menu of your selected cell, attack the rivals inside it with all your troops. The form shows the odds | Fight: Enter |
-| Building attack | Click the ring around a rival building next to yours: the form shows the odds | Fight: Enter |
+| Building attack | Click the ring around a rival building (next to one of your buildings, or with your troops around it): the form shows both totals and the odds | Fight: Enter |
 | Exchange gold for a card | Panel buttons | Tab, Enter |
 | End turn | Panel button | Tab, Enter |
 | Cancel, or pause | – | Escape |
@@ -62,9 +62,9 @@ Everything is in `source/src/config.js`:
 | ----- | --------------- |
 | `COSTS` | Cost of every action. |
 | `PRODUCTION` | Cards each building type collects. |
-| `TROOPS` | Troops per cell (8 also blocks it), troops per recruit. |
+| `TROOPS` | Troops per cell (4 also block it), troops per recruit, fight value per troop, troops lost around an attacked building. |
 | `MOVE` | Grain per troop and cell, farthest destination. |
-| `BUILDING_BONUS` | Fight bonus of each building type. |
+| `BUILDING_STATS` | Attack and defense of each building type. |
 | `BOARD.numbers`, `extraNumbers`, `goldCells` | Numbers per quadrant and gold cell places. |
 | `AUTO_ROLL` | Roll the dice automatically at the start of each turn. |
 | `PORT_TRADE` | Port goods paid for 1 gold. |
@@ -83,3 +83,4 @@ Simulation: `npm run simulate -- 20 balanced warlord 150` (games, two bot styles
 | 2026-11-26 | New costs: road 2 wood, settlement 2 wood + 1 stone, castle 5 stone, port 3 stone + 2 wood (wood for the early expansion, stone for the late promotions). | Pending playtest. |
 | 2026-11-27 | Troops back, buildings first: 8 troops block a cell for the rivals; recruit 4 for 1 grain next to castles; moves only to cells touching your roads; troop attack (2 iron) and building attack (3 iron + 2 gold, topples); the last player with buildings wins. Castle 4 stone + 1 wood. Bots (10 games, balanced vs warlord, 150 turns): 3 games end (62–70 turns); troops fill 56% of the board by turn 50 and 75% by turn 100; grain then piles up (100–240 in hand). | Pending playtest. |
 | 2026-11-27 | Troops move to cells next to your buildings; your troops inside the attacked cell join the fight (and fall if you lose); attack from inside with all troops; recruit 4 for 2 grain; building attack 2 iron. Bots (16 games each): 10/16 end, median 45–54 turns, but some end at turn 5 (start buildings side by side). Next rework decided (troops at half scale, attack/defense per building, cannon, building attack rework): see trial-rules.md. | Pending playtest. |
+| 2026-11-28 | Rework: troops at half scale (4 per cell, worth 2 in fights, 4 block a cell); attack and defense per building; cannon (3 stone + 2 iron, attack 4); start castle inside only, not next to another one; building attack (2 iron + 1 gold) by click on the rival building: neighbors and troops around it count, a win destroys it, the loser loses 2 troops per cell around it. Bots (16 games, 150 turns): balanced vs balanced 14/16 end, median 64 turns (18–105); balanced vs warlord 10/16 end, median 57 (30–89); no more turn-5 eliminations. | Pending playtest. |

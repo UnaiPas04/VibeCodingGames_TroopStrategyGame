@@ -58,23 +58,25 @@ test('edges: ends and lookup agree; 4 edges inside, 3 on the coast, 2 at a corne
   assert.equal(POINT_COUNT, 49);
 });
 
-test('setup: each player places a free castle (inside) or port (coast or corner), then turn 1 starts', () => {
+test('setup: each player places a free castle inside the board, not next to another one; then turn 1 starts', () => {
   const state = newGame(createRng(2), 3);
   assert.equal(state.phase, 'setup');
   assert.equal(checkAction(state, { type: 'build-road', edge: 0 }), 'error.place-start-first');
+  assert.equal(checkAction(state, { type: 'place-start', point: 3 }), 'error.start-inside', 'not on the coast');
+  assert.equal(checkAction(state, { type: 'place-start', point: 0 }), 'error.start-inside', 'not in a corner');
   assert.equal(placeStart(state, P).building, 'castle');
   assert.equal(state.current, 1);
   assert.throws(() => placeStart(state, P), /point-taken/);
-  assert.equal(placeStart(state, 3).building, 'port');
-  const last = placeStart(state, 0);
-  assert.equal(last.building, 'port');
+  assert.equal(checkAction(state, { type: 'place-start', point: 25 }), 'error.start-too-close', 'not one side away');
+  assert.equal(placeStart(state, 32).building, 'castle', 'diagonal is fine');
+  const last = placeStart(state, 10);
   assert.equal(last.setupDone, true);
   assert.deepEqual([state.phase, state.current, state.turn], ['roll', 0, 1]);
-  assert.deepEqual(state.players[0].resources, { wood: 0, stone: 0, grain: 0, iron: 0, gold: 0 }, 'the start building is free');
-  assert.equal(checkAction(state, { type: 'place-start', point: 10 }), 'error.invalid-target', 'no more free buildings');
+  assert.deepEqual(state.players[0].resources, { wood: 0, stone: 0, grain: 0, iron: 0, gold: 0 }, 'the start castle is free');
+  assert.equal(checkAction(state, { type: 'place-start', point: 12 }), 'error.invalid-target', 'no more free castles');
 });
 
-test('production: each building on a corner of the rolled cell collects (settlement 1, castle 2, port 2), and they add up', () => {
+test('production: each building on a corner of the rolled cell collects (settlement 1, castle 2, cannon 1, port 2), and they add up', () => {
   const state = setup(2);
   state.cells.forEach((c) => (c.number = 3)); // nothing else produces
   state.cells[14].number = 9;
@@ -88,7 +90,7 @@ test('production: each building on a corner of the rolled cell collects (settlem
   assert.equal(state.players[0].resources.wood, PRODUCTION.castle + PRODUCTION.settlement);
   assert.equal(state.players[1].resources.wood, PRODUCTION.settlement);
   assert.equal(gains.length, 2);
-  assert.equal(PRODUCTION.port, 2);
+  assert.deepEqual([PRODUCTION.port, PRODUCTION.cannon], [2, 1]);
 });
 
 test('production: gold cells give gold; a roll produces only the cells with that number', () => {
@@ -156,18 +158,24 @@ test('moving a settlement: one step along any road to a free intersection; the r
   assert.equal(checkAction(state, { type: 'move-settlement', from: 31, to: 32 }), 'error.not-your-settlement', 'only settlements move');
 });
 
-test('promote: a settlement becomes a castle inside, a port on the coast', () => {
-  const state = setup(2, { wood: 10, stone: 10 });
+test('promote: castles inside, ports on the coast, cannons anywhere', () => {
+  const state = setup(2, { wood: 20, stone: 20, iron: 20 });
   state.buildings[P] = { type: 'settlement', owner: 0 };
   state.buildings[3] = { type: 'settlement', owner: 0 };
+  state.buildings[31] = { type: 'settlement', owner: 0 };
+  state.buildings[0] = { type: 'settlement', owner: 0 };
   state.buildings[4] = { type: 'settlement', owner: 1 };
-  applyAction(state, { type: 'promote', point: P });
-  applyAction(state, { type: 'promote', point: 3 });
-  assert.equal(state.buildings[P].type, 'castle');
-  assert.equal(state.buildings[3].type, 'port');
-  assert.equal(state.players[0].resources.stone, 10 - COSTS.castle.stone - COSTS.port.stone);
-  assert.equal(checkAction(state, { type: 'promote', point: 4 }), 'error.not-your-settlement');
-  assert.equal(checkAction(state, { type: 'promote', point: P }), 'error.not-your-settlement', 'a castle is not promoted again');
+  assert.equal(checkAction(state, { type: 'promote', point: 3, to: 'castle' }), 'error.bad-promotion');
+  assert.equal(checkAction(state, { type: 'promote', point: P, to: 'port' }), 'error.bad-promotion');
+  applyAction(state, { type: 'promote', point: P, to: 'castle' });
+  applyAction(state, { type: 'promote', point: 3, to: 'port' });
+  applyAction(state, { type: 'promote', point: 31, to: 'cannon' });
+  applyAction(state, { type: 'promote', point: 0, to: 'cannon' });
+  assert.deepEqual([P, 3, 31, 0].map((p) => state.buildings[p].type), ['castle', 'port', 'cannon', 'cannon']);
+  assert.equal(state.players[0].resources.stone, 20 - COSTS.castle.stone - COSTS.port.stone - 2 * COSTS.cannon.stone);
+  assert.equal(state.players[0].resources.iron, 20 - 2 * COSTS.cannon.iron);
+  assert.equal(checkAction(state, { type: 'promote', point: 4, to: 'castle' }), 'error.not-your-settlement');
+  assert.equal(checkAction(state, { type: 'promote', point: P, to: 'cannon' }), 'error.not-your-settlement', 'a castle is not promoted again');
 });
 
 test('ports trade 2 of their goods for 1 gold; gold buys any card', () => {

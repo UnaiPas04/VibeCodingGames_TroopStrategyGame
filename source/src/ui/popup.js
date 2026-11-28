@@ -2,8 +2,8 @@
 // It lists the choices of that click, or a form: move troops (price and Accept), troop attack, building
 // attack. Buttons use data-action (handled by the play scene).
 
-import { COSTS, PLAYERS } from '../config.js';
-import { bigBuildingAt, costOf } from '../systems/actions.js';
+import { COSTS, PLAYERS, TROOPS } from '../config.js';
+import { costOf } from '../systems/actions.js';
 import { cellDistance } from '../systems/board.js';
 import { winChance } from '../systems/combat.js';
 import { costText, playerName } from './panel.js';
@@ -15,7 +15,7 @@ import { costText, playerName } from './panel.js';
  * @typedef {{kind: 'menu', choices: Choice[], compact?: boolean, count?: number, max?: number}
  *   | {kind: 'move', from: number, to: number, count: number, max: number}
  *   | {kind: 'attack', from: number, target: number, enemies: number[], defender: number, count: number, max: number, helpers: number, attackerBonus: number, defenderBonus: number}
- *   | {kind: 'attack-building', from: number, target: number, defender: number, building: string, attackerBonus: number, defenderBonus: number, attackerSupport: number, defenderSupport: number}} PopupModel
+ *   | {kind: 'attack-building', target: number, defender: number, building: string, attackerBuildings: number, defenderBuildings: number, attackerTroops: number, defenderTroops: number}} PopupModel
  */
 
 const esc = (/** @type {unknown} */ s) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -34,13 +34,13 @@ export function describeChoice(t, choice, short = false) {
   const cost = costText(t, costOf(a));
   switch (a.type) {
     case 'place-start':
-      return { label: t(bigBuildingAt(a.point) === 'castle' ? 'choice.start-castle' : 'choice.start-port'), cost };
+      return { label: t('choice.start-castle'), cost };
     case 'build-road':
       return { label: t('choice.road'), cost };
     case 'build-settlement':
       return { label: t('choice.build'), cost };
     case 'promote':
-      return { label: t(bigBuildingAt(a.point) === 'castle' ? 'choice.castle' : 'choice.port'), cost };
+      return { label: t('choice.' + a.to), cost };
     case 'port-trade':
       return { label: t('choice.trade', { pay: costText(t, a.pay) }), cost: '' };
     case 'recruit':
@@ -104,7 +104,7 @@ export function renderPopup(root, model, at, state, t) {
   } else if (model.kind === 'attack') {
     const defenderTroops = state.cells[model.target].troops[model.defender];
     const inside = model.from === model.target;
-    const edge = model.count + model.helpers + model.attackerBonus - (defenderTroops + model.defenderBonus);
+    const edge = (model.count + model.helpers - defenderTroops) * TROOPS.fightValue + model.attackerBonus - model.defenderBonus;
     const defenders =
       model.enemies.length > 1
         ? `<div class="row">${model.enemies
@@ -124,13 +124,14 @@ export function renderPopup(root, model, at, state, t) {
       <b>${esc(t('attack.odds', { pct: Math.round(winChance(edge) * 100) }))}</b>
       ${fightButtons(t, 'fight')}`;
   } else {
-    const edge = model.attackerBonus + model.attackerSupport - (model.defenderBonus + model.defenderSupport);
+    const edge = model.attackerBuildings - model.defenderBuildings + (model.attackerTroops - model.defenderTroops) * TROOPS.fightValue;
     root.innerHTML = `
       <b>${esc(t('choice.attack-building'))} <small>${esc(costText(t, COSTS.attackBuilding))}</small></b>
       <span class="muted">${esc(t('siege.versus', { defender: playerName(t, model.defender), building: t('building.' + model.building) }))}</span>
-      <span class="muted">${esc(t('siege.parts', { mine: model.attackerBonus, mySupport: model.attackerSupport, theirs: model.defenderBonus, theirSupport: model.defenderSupport }))}</span>
+      <span class="muted">${esc(t('siege.mine', { attack: model.attackerBuildings, troops: model.attackerTroops }))}</span>
+      <span class="muted">${esc(t('siege.theirs', { defense: model.defenderBuildings, troops: model.defenderTroops }))}</span>
       <b>${esc(t('attack.odds', { pct: Math.round(winChance(edge) * 100) }))}</b>
-      <span class="muted">${esc(t(model.building === 'settlement' ? 'siege.destroy' : 'siege.downgrade'))}</span>
+      <span class="muted">${esc(t('siege.outcome', { loss: TROOPS.siegeLoss }))}</span>
       ${fightButtons(t, 'fight-building')}`;
   }
   // Keep the popup inside the window.

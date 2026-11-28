@@ -15,8 +15,7 @@ import {
   isPoint,
   pointCells,
   pointKind,
-  pointNeighbors,
-  pointsShareCell
+  pointNeighbors
 } from './board.js';
 import { buildingBonus, resolveFight } from './combat.js';
 import {
@@ -35,24 +34,26 @@ import {
   troopsOf
 } from './state.js';
 
+/** @typedef {'castle' | 'cannon' | 'port'} Promotion */
+
 /**
  * @typedef {{type: 'place-start', point: number}
  *   | {type: 'build-road', edge: number}
  *   | {type: 'build-settlement', point: number}
  *   | {type: 'move-settlement', from: number, to: number}
- *   | {type: 'promote', point: number}
+ *   | {type: 'promote', point: number, to: Promotion}
  *   | {type: 'port-trade', point: number, pay: Record<string, number>}
  *   | {type: 'exchange-gold', resource: string}
  *   | {type: 'recruit', cell: number}
  *   | {type: 'move', from: number, to: number, count: number}
  *   | {type: 'attack', from: number, target: number, defender: number, count: number}
- *   | {type: 'attack-building', from: number, target: number}} Action
+ *   | {type: 'attack-building', target: number}} Action
  */
 
 /** @typedef {import('./state.js').GameState} GameState */
 
-/** What a big building at this intersection is: a port on the coast (and corners), a castle inside. */
-export const bigBuildingAt = (/** @type {number} */ point) => /** @type {'castle' | 'port'} */ (pointKind(point) === 'inner' ? 'castle' : 'port');
+/** Promotions allowed at an intersection: castles inside, ports on the coast (and corners), cannons anywhere. @returns {Promotion[]} */
+export const promotionsAt = (/** @type {number} */ point) => (pointKind(point) === 'inner' ? ['castle', 'cannon'] : ['cannon', 'port']);
 
 /**
  * Grain to move some troops some cells: troops x cells x MOVE.grainPerTroopCell, rounded up.
@@ -65,7 +66,7 @@ export function moveCost(count, cells) {
 }
 
 /**
- * Cost of an action (the start building is free; trades are paid with cards, not here).
+ * Cost of an action (the start castle is free; trades are paid with cards, not here).
  * @param {Action} action
  * @returns {Record<string, number>}
  */
@@ -78,7 +79,7 @@ export function costOf(action) {
     case 'move-settlement':
       return COSTS.moveSettlement;
     case 'promote':
-      return isPoint(action.point) ? COSTS[bigBuildingAt(action.point)] : {};
+      return COSTS[action.to] ?? {};
     case 'recruit':
       return COSTS.recruit;
     case 'move':
@@ -138,37 +139,41 @@ export function fittingCount(state, wanted, from, to) {
   return Math.max(0, Math.min(wanted, troopsOf(state, from, state.current), freeSlots(state, to)));
 }
 
-/** Building bonuses of both sides in a troop fight: their own buildings on the 4 corners of the attacked cell. */
+/** Building bonuses in a troop fight: the attacker's attack and the defender's defense, on the 4 corners of the attacked cell. */
 export function attackBonuses(/** @type {GameState} */ state, /** @type {number} */ target, /** @type {number} */ defender) {
   const points = cellCorners(target);
-  return { attackerBonus: buildingBonus(state.buildings, state.current, points), defenderBonus: buildingBonus(state.buildings, defender, points) };
+  return {
+    attackerBonus: buildingBonus(state.buildings, state.current, points, 'attack'),
+    defenderBonus: buildingBonus(state.buildings, defender, points, 'defense')
+  };
 }
 
 /**
- * Strength of both sides in a building attack, without the dice: each building's bonus, plus 1 for
- * every cell around the attacked building where that side has more troops than the other.
+ * Both sides of an attack on the rival building at `target`, without the dice.
+ * Attacker: attack of their buildings on its 4 neighboring intersections + their troops in the cells around it.
+ * Defender: defense of the building + defense of their buildings on its neighboring intersections + their troops around it.
+ * Troops are counted, and worth TROOPS.fightValue each in the totals.
  * @param {GameState} state
- * @param {number} from Attacking building.
- * @param {number} target Attacked building.
+ * @param {number} target
  */
-export function buildingFight(state, from, target) {
+export function buildingFight(state, target) {
   const attacker = state.current;
   const defender = state.buildings[target].owner;
-  let attackerSupport = 0;
-  let defenderSupport = 0;
-  for (const cell of pointCells(target)) {
-    const mine = troopsOf(state, cell, attacker);
-    const theirs = troopsOf(state, cell, defender);
-    if (mine > theirs) attackerSupport++;
-    else if (theirs > mine) defenderSupport++;
-  }
+  const neighbors = pointNeighbors(target);
+  const cells = pointCells(target);
+  const count = (/** @type {number} */ player) => cells.reduce((sum, c) => sum + troopsOf(state, c, player), 0);
   return {
     defender,
-    attackerBonus: buildingBonus(state.buildings, attacker, [from]),
-    defenderBonus: buildingBonus(state.buildings, defender, [target]),
-    attackerSupport,
-    defenderSupport
+    attackerBuildings: buildingBonus(state.buildings, attacker, neighbors, 'attack'),
+    defenderBuildings: buildingBonus(state.buildings, defender, [target, ...neighbors], 'defense'),
+    attackerTroops: count(attacker),
+    defenderTroops: count(defender)
   };
+}
+
+/** True if the player can reach a rival building: one of their buildings next to it, or their troops around it. */
+function reachesBuilding(/** @type {GameState} */ state, /** @type {number} */ player, /** @type {number} */ target) {
+  return pointNeighbors(target).some((p) => buildingAt(state, p)?.owner === player) || pointCells(target).some((c) => troopsOf(state, c, player) > 0);
 }
 
 /** @param {unknown} n */
@@ -184,7 +189,10 @@ export function checkAction(state, action) {
   if (state.phase === 'over') return 'error.game-over';
   if (action.type === 'place-start') {
     if (state.phase !== 'setup' || !isPoint(action.point)) return 'error.invalid-target';
-    return buildingAt(state, action.point) ? 'error.point-taken' : null;
+    if (buildingAt(state, action.point)) return 'error.point-taken';
+    if (pointKind(action.point) !== 'inner') return 'error.start-inside';
+    if (pointNeighbors(action.point).some((p) => buildingAt(state, p))) return 'error.start-too-close';
+    return null;
   }
   if (state.phase === 'setup') return 'error.place-start-first';
   if (state.phase !== 'actions') return 'error.roll-first';
@@ -216,6 +224,7 @@ export function checkAction(state, action) {
       if (!isPoint(action.point)) return 'error.invalid-target';
       const b = buildingAt(state, action.point);
       if (!b || b.type !== 'settlement' || b.owner !== me) return 'error.not-your-settlement';
+      if (!promotionsAt(action.point).includes(action.to)) return 'error.bad-promotion';
       return affordable();
     }
     case 'port-trade': {
@@ -259,11 +268,10 @@ export function checkAction(state, action) {
       return affordable();
     }
     case 'attack-building': {
-      if (!isPoint(action.from) || !isPoint(action.target)) return 'error.invalid-target';
-      if (buildingAt(state, action.from)?.owner !== me) return 'error.not-your-building';
+      if (!isPoint(action.target)) return 'error.invalid-target';
       const target = buildingAt(state, action.target);
       if (!target || target.owner === me) return 'error.no-rival-building';
-      if (!pointsShareCell(action.from, action.target)) return 'error.building-too-far';
+      if (!reachesBuilding(state, me, action.target)) return 'error.building-out-of-reach';
       return affordable();
     }
     default:
@@ -294,12 +302,10 @@ export function applyAction(state, action, rng) {
   /** @type {Record<string, any>} */
   let result = {};
   switch (action.type) {
-    case 'place-start': {
-      const type = bigBuildingAt(action.point);
-      state.buildings[action.point] = { type, owner: me };
-      result = { point: action.point, building: type };
+    case 'place-start':
+      state.buildings[action.point] = { type: 'castle', owner: me };
+      result = { point: action.point, building: 'castle' };
       break;
-    }
     case 'build-road':
       state.roads[action.edge] = me;
       result = { edge: action.edge };
@@ -317,12 +323,10 @@ export function applyAction(state, action, rng) {
       result = { from: action.from, to: action.to, edge, previousRoadOwner };
       break;
     }
-    case 'promote': {
-      const to = bigBuildingAt(action.point);
-      state.buildings[action.point].type = to;
-      result = { point: action.point, building: to };
+    case 'promote':
+      state.buildings[action.point].type = action.to;
+      result = { point: action.point, building: action.to };
       break;
-    }
     case 'port-trade':
       pay(purse, action.pay);
       purse[GOLD] += PORT_TRADE.gold;
@@ -356,9 +360,10 @@ export function applyAction(state, action, rng) {
 
 /**
  * Troops attack a cell: from a neighboring cell (the attacker's troops already inside join the fight),
- * or from inside the cell itself (all of them fight). Each side: troops + buildings on the attacked
- * cell's corners + a die; the defender wins ties. A win kills the defender's troops there and moves
- * the outside attackers in (as many as fit); a loss kills every attacking troop, inside and outside.
+ * or from inside the cell itself (all of them fight). Each side: troops x TROOPS.fightValue + a die, plus
+ * the attack (attacker) or defense (defender) of their buildings on the attacked cell's corners; the
+ * defender wins ties. A win kills the defender's troops there and moves the outside attackers in (as many
+ * as fit); a loss kills every attacking troop, inside and outside.
  * @param {GameState} state
  * @param {Extract<Action, {type: 'attack'}>} action
  * @param {{int: (min: number, max: number) => number}} rng
@@ -369,8 +374,8 @@ function troopFight(state, { from, target, defender, count }, rng) {
   const helpers = inside ? 0 : troopsOf(state, target, me); // own troops already in the attacked cell
   const defenderTroops = troopsOf(state, target, defender);
   const fight = {
-    attackerTroops: count + helpers,
-    defenderTroops,
+    attackerTroops: (count + helpers) * TROOPS.fightValue,
+    defenderTroops: defenderTroops * TROOPS.fightValue,
     ...attackBonuses(state, target, defender),
     attackerDie: rng.int(1, 6),
     defenderDie: rng.int(1, 6)
@@ -401,31 +406,33 @@ function troopFight(state, { from, target, defender, count }, rng) {
 }
 
 /**
- * A building attacks a nearby rival building (they share a cell). Each side: its building's bonus +
- * troop support (see buildingFight) + a die; the defender wins ties. A win topples the attacked
- * building: a castle or port becomes a settlement, a settlement is destroyed.
+ * Attack on a rival building (see buildingFight for both totals); the defender wins ties.
+ * Win: the building is destroyed and the defender loses TROOPS.siegeLoss troops in each cell around it.
+ * Loss: the attacker loses TROOPS.siegeLoss troops in each cell around it; their buildings stay.
  * @param {GameState} state
  * @param {Extract<Action, {type: 'attack-building'}>} action
  * @param {{int: (min: number, max: number) => number}} rng
  */
-function buildingAttack(state, { from, target }, rng) {
-  const f = buildingFight(state, from, target);
+function buildingAttack(state, { target }, rng) {
+  const f = buildingFight(state, target);
+  const building = state.buildings[target].type;
   const outcome = resolveFight({
-    attackerTroops: f.attackerSupport,
-    attackerBonus: f.attackerBonus,
-    defenderTroops: f.defenderSupport,
-    defenderBonus: f.defenderBonus,
+    attackerTroops: f.attackerTroops * TROOPS.fightValue,
+    attackerBonus: f.attackerBuildings,
+    defenderTroops: f.defenderTroops * TROOPS.fightValue,
+    defenderBonus: f.defenderBuildings,
     attackerDie: rng.int(1, 6),
     defenderDie: rng.int(1, 6)
   });
-  const building = state.buildings[target].type;
-  let toppled = null;
-  if (outcome.attackerWins) {
-    if (building === 'settlement') delete state.buildings[target];
-    else state.buildings[target].type = 'settlement';
-    toppled = building;
+  const loser = outcome.attackerWins ? f.defender : state.current;
+  let troopsLost = 0;
+  for (const c of pointCells(target)) {
+    const lost = Math.min(TROOPS.siegeLoss, state.cells[c].troops[loser]);
+    state.cells[c].troops[loser] -= lost;
+    troopsLost += lost;
   }
-  return { from, target, ...f, ...outcome, building, toppled };
+  if (outcome.attackerWins) delete state.buildings[target];
+  return { target, ...f, ...outcome, building, destroyed: outcome.attackerWins, troopsLost };
 }
 
 /**
@@ -453,3 +460,4 @@ export function eliminateBeaten(state) {
   }
   return out;
 }
+

@@ -14,7 +14,7 @@ import { cellCorners, generateCells, isCell, pointEdges } from './board.js';
 
 /**
  * @typedef {object} Building
- * @property {'settlement' | 'castle' | 'port'} type
+ * @property {'settlement' | 'castle' | 'cannon' | 'port'} type
  * @property {number} owner Player index.
  */
 

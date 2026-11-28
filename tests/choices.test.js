@@ -14,12 +14,13 @@ import { P, setup as setupPlayers } from './helpers.js';
 const setup = (/** @type {Record<string, number>} */ resources = {}) => setupPlayers(2, resources);
 
 
-test('setup: every free intersection offers the start building', () => {
+test('setup: every free inner intersection offers the start castle, except next to another castle', () => {
   const state = createState(createRng(1), 2);
-  assert.equal(activePoints(state).length, 49);
+  assert.equal(activePoints(state).length, 25, 'the 5 x 5 inner intersections');
   assert.deepEqual(pointChoices(state, P).map((c) => c.kind === 'action' && c.action.type), ['place-start']);
   state.buildings[P] = { type: 'castle', owner: 1 };
   assert.deepEqual(pointChoices(state, P), []);
+  assert.equal(activePoints(state).length, 25 - 5, 'the castle and its 4 neighbors are out');
   assert.deepEqual(roadSlots(state), [], 'no roads during the setup');
 });
 

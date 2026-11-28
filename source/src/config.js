@@ -18,8 +18,8 @@ export const BOARD_VIEW = {
   margin: 50, // space around the board
   cell: 100, // cell side
   numberRadius: 17,
-  troopRing: 33, // radius of the circle of troop slots around the cell center
-  troopRadius: 9,
+  troopRing: 30, // radius of the circle of troop slots around the cell center
+  troopRadius: 11,
   buildingSize: 13, // half size of a building at an intersection
   roadWidth: 7, // thickness of a road on a cell side
   pointCircle: 8, // radius of the circle drawn on intersections with something to do
@@ -88,21 +88,31 @@ export const PLAYERS = {
 
 /** Troops live in cells. A cell full of one player's troops is blocked: rival buildings around it collect nothing from it. */
 export const TROOPS = {
-  maxPerCell: 8, // all players together
-  recruitBatch: 4 // troops added by one recruit (fewer if the cell has less room)
+  maxPerCell: 4, // all players together; 4 of one player block the cell
+  recruitBatch: 2, // troops added by one recruit (fewer if the cell has less room)
+  fightValue: 2, // what each troop adds to a fight total (troops are worth 2 of the first version's)
+  siegeLoss: 2 // troops the loser of a building attack loses in each cell around the attacked building
 };
 
 /** Moving troops: the player picks how many troops and how far; only grain is paid. */
 export const MOVE = {
-  grainPerTroopCell: 0.5, // cost = troops x cells x this, rounded up (2 troops 1 cell = 1, 8 troops 2 cells = 8)
+  grainPerTroopCell: 1, // cost = troops x cells x this, rounded up
   maxCells: Infinity // farthest destination in orthogonal steps (Infinity: any, as long as you can pay); it must touch one of your buildings
 };
 
-/** Fight bonus of each building: in a troop fight, the buildings on the corners of the attacked cell; in a building attack, the two buildings. */
-export const BUILDING_BONUS = { settlement: 1, castle: 2, port: 1 };
+/**
+ * Attack and defense of each building (totals). Troop fight: the attacker adds the attack of their buildings on the
+ * corners of the attacked cell, the defender the defense of theirs. Building attack: see actions.js (buildingFight).
+ */
+export const BUILDING_STATS = {
+  settlement: { attack: 1, defense: 1 },
+  castle: { attack: 2, defense: 2 },
+  cannon: { attack: 4, defense: 2 },
+  port: { attack: 0, defense: 1 }
+};
 
 /** Cards a building gets when a cell it touches produces (one per building: several buildings add up). */
-export const PRODUCTION = { settlement: 1, castle: 2, port: 2 };
+export const PRODUCTION = { settlement: 1, castle: 2, cannon: 1, port: 2 };
 
 /** Roll the dice automatically at the start of each turn (it is never a choice). */
 export const AUTO_ROLL = true;
@@ -119,9 +129,10 @@ export const COSTS = {
   moveSettlement: { grain: 2 }, // one step along a road
   recruit: { grain: 2 }, // TROOPS.recruitBatch troops in a cell next to one of your castles
   attack: { iron: 2 }, // troops attack a neighboring cell, or rivals inside their own cell
-  castle: { stone: 4, wood: 1 }, // ...and the late promotions on stone
-  port: { stone: 3, wood: 2 },
-  attackBuilding: { iron: 2 } // a building attacks a nearby rival building
+  castle: { stone: 4, wood: 1 }, // ...and the late promotions on stone (castle: inside only)
+  cannon: { stone: 3, iron: 2 }, // inside or on the coast
+  port: { stone: 3, wood: 2 }, // coast only
+  attackBuilding: { iron: 2, gold: 1 } // attack a rival building
 };
 
 export const LOG_LINES = 14; // entries shown in the side panel log

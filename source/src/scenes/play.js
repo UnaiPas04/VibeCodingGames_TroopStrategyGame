@@ -1,9 +1,9 @@
 // Hot-seat match: every player takes turns on the same screen.
 // Plays need as few clicks as possible. Setup: each player clicks a free intersection to place their
-// castle (or port on the coast). Then, each turn the dice roll automatically and:
+// castle (inside the board). Then, each turn the dice roll automatically and:
 // - a road slot (middle of a cell side) builds a road; a circle builds a settlement (one click);
-// - the ring around a building opens a menu: promote, trade, move a settlement; a rival building in
-//   reach opens the building attack form;
+// - the ring around a building opens a menu: promote (castle, cannon or port), trade, move a settlement;
+//   a rival building in reach opens the building attack form;
 // - a cell next to your castle recruits (one click); one of your cells selects its troops (change the
 //   number with − + or the mouse wheel; its menu recruits or attacks rivals inside), then a highlighted
 //   cell shows the move price (Accept, or click it again) and a red cell opens the attack form. Click the
@@ -11,8 +11,8 @@
 // The rules live in systems/ (pure); this scene wires input, log, sounds and drawing.
 
 import { AUTO_ROLL, BOARD_VIEW, LOG_LINES, VIEW } from '../config.js';
-import { applyAction, attackBonuses, bigBuildingAt, buildingFight, checkAction, costOf } from '../systems/actions.js';
-import { cellDistance } from '../systems/board.js';
+import { applyAction, attackBonuses, buildingFight, checkAction, costOf } from '../systems/actions.js';
+import { cellDistance, pointNeighbors } from '../systems/board.js';
 import { activePoints, cellChoices, moveTo, pointChoices, roadSlots, settlementDestinations, sourceTargets } from '../systems/choices.js';
 import { troopsOf } from '../systems/state.js';
 import { endTurn, newGame, placeStart, rollDice } from '../systems/turn.js';
@@ -205,8 +205,8 @@ export function createPlayScene(game) {
         game.events.emit(r.attackerWins ? 'fight:won' : 'fight:lost', r);
         break;
       case 'attack-building':
-        log(r.toppled ? 'log.siege-win' : 'log.siege-lose', { player, owner: r.defender, building: r.building, mine: r.attackerTotal, theirs: r.defenderTotal });
-        game.events.emit(r.toppled ? 'fight:won' : 'fight:lost', r);
+        log(r.destroyed ? 'log.siege-win' : 'log.siege-lose', { player, owner: r.defender, building: r.building, mine: r.attackerTotal, theirs: r.defenderTotal, lost: r.troopsLost });
+        game.events.emit(r.destroyed ? 'fight:won' : 'fight:lost', r);
         break;
     }
     if (r.goldUsed > 0) log('log.gold-used', { player, gold: r.goldUsed });
@@ -273,8 +273,13 @@ export function createPlayScene(game) {
 
   /** @param {Extract<Choice, {kind: 'attack-building'}>} choice */
   function openBuildingAttack(choice) {
-    ctl.popup = { kind: 'attack-building', from: choice.from, target: choice.target, building: state.buildings[choice.target].type, ...buildingFight(state, choice.from, choice.target) };
+    ctl.popup = { kind: 'attack-building', target: choice.target, building: state.buildings[choice.target].type, ...buildingFight(state, choice.target) };
     ctl.popupAt = pointPos(choice.target);
+  }
+
+  /** The attacked building and the attacker's buildings that join the attack (white rings). */
+  function buildingAttackRings(/** @type {number} */ target) {
+    return [target, ...pointNeighbors(target).filter((p) => state.buildings[p]?.owner === state.current)];
   }
 
   /** @param {Choice} choice */
@@ -409,9 +414,9 @@ export function createPlayScene(game) {
     },
     'fight-building': () => {
       if (ctl.popup?.kind !== 'attack-building') return;
-      const { from, target } = ctl.popup;
+      const { target } = ctl.popup;
       ctl.popup = null;
-      perform({ type: 'attack-building', from, target });
+      perform({ type: 'attack-building', target });
     }
   };
   for (const [name, run] of Object.entries(actions)) {
@@ -514,7 +519,7 @@ export function createPlayScene(game) {
       const direct = directAction();
       const ghost =
         direct && (direct.type === 'place-start' || direct.type === 'build-settlement')
-          ? { point: direct.point, type: direct.type === 'place-start' ? bigBuildingAt(direct.point) : /** @type {const} */ ('settlement') }
+          ? { point: direct.point, type: direct.type === 'place-start' ? /** @type {const} */ ('castle') : /** @type {const} */ ('settlement') }
           : null;
       const pending = ctl.popup?.kind === 'attack' || ctl.popup?.kind === 'move' ? ctl.popup : null;
       const targetCell = ctl.popup?.kind === 'attack' ? ctl.popup.target : ctl.popup?.kind === 'move' ? ctl.popup.to : null;
@@ -523,7 +528,7 @@ export function createPlayScene(game) {
         preview: movePreview(),
         source: pending ? pending.from : ctl.source,
         sourcePoint: ctl.sourcePoint,
-        rings: ctl.popup?.kind === 'attack-building' ? [ctl.popup.from, ctl.popup.target] : [],
+        rings: ctl.popup?.kind === 'attack-building' ? buildingAttackRings(ctl.popup.target) : [],
         selectedCell: targetCell ?? (ctl.infoCell !== ctl.source ? ctl.infoCell : null),
         hoverCell: ctl.hover.cell,
         hoverPoint: ctl.hover.point,

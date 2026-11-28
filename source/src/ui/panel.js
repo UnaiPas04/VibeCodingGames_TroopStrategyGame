@@ -19,7 +19,7 @@ const RESOURCE_KEYS = {
 };
 
 /** @type {Record<string, string>} */
-const BUILDING_KEYS = { settlement: 'building.settlement', castle: 'building.castle', port: 'building.port' };
+const BUILDING_KEYS = { settlement: 'building.settlement', castle: 'building.castle', cannon: 'building.cannon', port: 'building.port' };
 
 /** @typedef {(key: string, params?: Record<string, string | number>) => string} Translate */
 /** @typedef {{key: string, params?: Record<string, any>}} Message */
@@ -100,6 +100,7 @@ export function renderPanel(root, model, t) {
       const status = t('panel.built', {
         settlements: count('settlement'),
         castles: count('castle'),
+        cannons: count('cannon'),
         ports: count('port'),
         roads: roadsOf(state, p.id).length,
         troops: troopsOnBoard(state, p.id),

@@ -3,16 +3,15 @@
 // intersection circle to place your start building, build, promote, trade, move a settlement or attack a
 // rival building; one of your cells to pick troops, then where they go or whom they fight.
 
-import { BUILDING_BONUS } from '../config.js';
 import { CELL_COUNT, EDGE_COUNT, POINT_COUNT, pointNeighbors } from './board.js';
-import { checkAction, fittingCount, portTradeOptions } from './actions.js';
-import { buildingsOf, playersIn, troopsOf } from './state.js';
+import { checkAction, fittingCount, portTradeOptions, promotionsAt } from './actions.js';
+import { playersIn, troopsOf } from './state.js';
 
 /**
  * @typedef {{kind: 'action', action: import('./actions.js').Action}
  *   | {kind: 'move-settlement', point: number}
  *   | {kind: 'attack', from: number, target: number, enemies: number[]}
- *   | {kind: 'attack-building', from: number, target: number}} Choice
+ *   | {kind: 'attack-building', target: number}} Choice
  */
 
 /** @typedef {import('./state.js').GameState} GameState */
@@ -84,18 +83,8 @@ export function sourceTargets(state, source, count) {
   return { moves, attacks };
 }
 
-/** The player's strongest building that can attack the rival building at `target`, or null. */
-export function bestAttacker(/** @type {GameState} */ state, /** @type {number} */ target) {
-  let best = null;
-  for (const [point, b] of buildingsOf(state, state.current)) {
-    if (checkAction(state, { type: 'attack-building', from: point, target })) continue;
-    if (best === null || BUILDING_BONUS[b.type] > BUILDING_BONUS[state.buildings[best].type]) best = point;
-  }
-  return best;
-}
-
 /**
- * What a click on an intersection can do: place the start building (setup), build, promote, trade,
+ * What a click on an intersection can do: place the start castle (setup), build, promote (castle, cannon or port), trade,
  * start moving a settlement, or attack a rival building.
  * @param {GameState} state
  * @param {number} point
@@ -112,13 +101,12 @@ export function pointChoices(state, point) {
   /** @type {import('./actions.js').Action[]} */
   const actions = [
     { type: 'build-settlement', point },
-    { type: 'promote', point },
+    ...promotionsAt(point).map((to) => /** @type {const} */ ({ type: 'promote', point, to })),
     ...portTradeOptions(state, point).map((pay) => /** @type {const} */ ({ type: 'port-trade', point, pay }))
   ];
   for (const action of actions) if (!checkAction(state, action)) choices.push({ kind: 'action', action });
   if (settlementDestinations(state, point).length) choices.push({ kind: 'move-settlement', point });
-  const attacker = bestAttacker(state, point);
-  if (attacker !== null) choices.push({ kind: 'attack-building', from: attacker, target: point });
+  if (!checkAction(state, { type: 'attack-building', target: point })) choices.push({ kind: 'attack-building', target: point });
   return choices;
 }
 
