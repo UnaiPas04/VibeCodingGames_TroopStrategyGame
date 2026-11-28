@@ -131,7 +131,8 @@ export function renderPanel(root, model, t) {
     <div class="row"><span class="muted">${esc(t('panel.dice'))}</span> <span class="dice">${dice}</span></div>
     ${primaryButton}
     <section><h3>${esc(t('panel.resources'))}</h3><div class="resources">${resources}</div>
-      <div class="exchange"><span class="muted">${esc(t('panel.exchange'))}</span>${exchange}</div></section>
+      <div class="exchange"><span class="muted">${esc(t('panel.exchange'))}</span>${exchange}</div>
+      <label class="free-play" title="${esc(t('panel.free-play-help'))}"><input type="checkbox" data-action="free-play" ${state.freePlay ? 'checked' : ''}> ${esc(t('panel.free-play'))}</label></section>
     <section class="context">${context}</section>
     <section><h3>${esc(t('panel.players'))}</h3><ul class="players">${players}</ul></section>
     <section><h3>${esc(t('panel.log'))}</h3><ul class="log">${log}</ul></section>`;

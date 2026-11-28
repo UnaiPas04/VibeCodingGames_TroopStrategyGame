@@ -119,6 +119,11 @@ export const AUTO_ROLL = true;
 
 export const PORT_TRADE = { give: 2, gold: 1 }; // port goods paid -> gold received
 
+/** Roads. */
+export const ROADS = {
+  overRival: true // a connected rival road can be built over (same cost) and becomes yours
+};
+
 /**
  * Cost of every action, in resource cards. Missing cards are paid with gold, 1:1.
  * @type {Record<string, Record<string, number>>}

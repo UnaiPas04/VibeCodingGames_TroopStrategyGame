@@ -30,6 +30,7 @@ import { cellCorners, generateCells, isCell, pointEdges } from './board.js';
  * @property {number[] | null} dice Last accepted roll [a, b].
  * @property {number} turn Turn counter, starting at 1 after the setup.
  * @property {number | null} winner
+ * @property {boolean} freePlay Test mode: every action is free (trades still need their cards).
  */
 
 /** @returns {Purse} */
@@ -55,7 +56,8 @@ export function createState(rng, playerCount) {
     phase: 'setup',
     dice: null,
     turn: 0,
-    winner: null
+    winner: null,
+    freePlay: false
   };
 }
 

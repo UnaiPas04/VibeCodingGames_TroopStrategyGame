@@ -68,7 +68,8 @@ test('setup: each player places a free castle inside the board, not next to anot
   assert.equal(state.current, 1);
   assert.throws(() => placeStart(state, P), /point-taken/);
   assert.equal(checkAction(state, { type: 'place-start', point: 25 }), 'error.start-too-close', 'not one side away');
-  assert.equal(placeStart(state, 32).building, 'castle', 'diagonal is fine');
+  assert.equal(checkAction(state, { type: 'place-start', point: 32 }), 'error.start-too-close', 'not diagonal either (they would share a cell)');
+  assert.equal(placeStart(state, 26).building, 'castle', 'two sides away is fine');
   const last = placeStart(state, 10);
   assert.equal(last.setupDone, true);
   assert.deepEqual([state.phase, state.current, state.turn], ['roll', 0, 1]);
@@ -123,6 +124,43 @@ test('roads: start at your building or your road, on a free side, paid with card
   const r = applyAction(state, { type: 'build-road', edge: road(25, 26) });
   assert.equal(r.goldUsed, COSTS.road.wood);
   assert.equal(checkAction(state, { type: 'build-road', edge: road(26, 27) }), 'error.cannot-pay');
+});
+
+test('roads: a rival building blocks the way; your road reaches it but does not go on past it', () => {
+  const state = setup(2, { wood: 9 });
+  state.buildings[P] = { type: 'castle', owner: 0 };
+  state.buildings[25] = { type: 'settlement', owner: 1 };
+  assert.equal(checkAction(state, { type: 'build-road', edge: road(P, 25) }), null, 'up to the rival building');
+  applyAction(state, { type: 'build-road', edge: road(P, 25) });
+  assert.equal(checkAction(state, { type: 'build-road', edge: road(25, 26) }), 'error.road-not-connected', 'not past it');
+  assert.equal(checkAction(state, { type: 'build-road', edge: road(25, 32) }), 'error.road-not-connected');
+  delete state.buildings[25];
+  assert.equal(checkAction(state, { type: 'build-road', edge: road(25, 26) }), null, 'the way opens when it falls');
+});
+
+test('free play (test mode): actions cost nothing, but the board rules still apply', () => {
+  const state = setup(2, {});
+  state.buildings[P] = { type: 'settlement', owner: 0 };
+  assert.equal(checkAction(state, { type: 'build-road', edge: road(P, 25) }), 'error.cannot-pay');
+  state.freePlay = true;
+  applyAction(state, { type: 'build-road', edge: road(P, 25) });
+  applyAction(state, { type: 'promote', point: P, to: 'castle' });
+  assert.deepEqual(state.players[0].resources, { wood: 0, stone: 0, grain: 0, iron: 0, gold: 0 }, 'nothing was paid');
+  assert.equal(checkAction(state, { type: 'build-road', edge: road(1, 2) }), 'error.road-not-connected');
+  assert.equal(checkAction(state, { type: 'exchange-gold', resource: 'wood' }), 'error.no-gold', 'gold exchange still needs gold');
+});
+
+test('roads: building over a connected rival road takes it, so a rival road never walls you in', () => {
+  const state = setup(2, { wood: 9 });
+  state.buildings[P] = { type: 'castle', owner: 0 };
+  state.roads[road(P, 25)] = 1;
+  state.roads[road(25, 26)] = 1;
+  assert.equal(checkAction(state, { type: 'build-road', edge: road(25, 26) }), 'error.road-not-connected', 'still needs your building or road');
+  const r = applyAction(state, { type: 'build-road', edge: road(P, 25) });
+  assert.deepEqual([state.roads[road(P, 25)], r.previousOwner], [0, 1]);
+  assert.equal(state.players[0].resources.wood, 9 - COSTS.road.wood, 'same price as a new road');
+  assert.equal(checkAction(state, { type: 'build-road', edge: road(25, 26) }), null, 'and you go on over the next one');
+  assert.equal(checkAction(state, { type: 'build-road', edge: road(P, 25) }), 'error.road-taken', 'not over your own road');
 });
 
 test('settlements: on a free intersection touching your road', () => {

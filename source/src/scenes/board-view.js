@@ -51,8 +51,9 @@ export function drawBoard(ctx, state, hl) {
   if (hl.hoverCell != null && hl.hoverPoint == null && hl.hoverRoad == null) strokeCell(ctx, hl.hoverCell, 'rgba(255,255,255,0.5)', 2);
   if (hl.selectedCell != null) strokeCell(ctx, hl.selectedCell, C.select, 3);
 
-  for (const e of hl.roads ?? []) drawRoadSlot(ctx, e, PLAYERS.colors[player], e === hl.hoverRoad);
   for (const [edge, owner] of Object.entries(state.roads)) drawRoad(ctx, Number(edge), ownerColor(owner), 1);
+  // After the roads, so the slots over rival roads (which can be built over) stay visible.
+  for (const e of hl.roads ?? []) drawRoadSlot(ctx, e, PLAYERS.colors[player], e === hl.hoverRoad);
   for (const [point, b] of Object.entries(state.buildings)) drawBuilding(ctx, Number(point), b.type, ownerColor(b.owner), 1);
   for (const id of hl.points ?? []) drawPointCircle(ctx, id, id === hl.hoverPoint, id in state.buildings);
   if (hl.ghost) drawBuilding(ctx, hl.ghost.point, hl.ghost.type, PLAYERS.colors[player], 0.6);

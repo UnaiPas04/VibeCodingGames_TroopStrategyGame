@@ -164,7 +164,7 @@ export function createPlayScene(game) {
         if (r.setupDone) beginTurn();
         break;
       case 'build-road':
-        log('log.road', { player });
+        log(r.previousOwner === undefined ? 'log.road' : 'log.road-taken', { player, owner: r.previousOwner });
         game.events.emit('road:built');
         break;
       case 'build-settlement':
@@ -380,6 +380,11 @@ export function createPlayScene(game) {
     'end-turn': finishTurn,
     exchange: (button) => {
       perform({ type: 'exchange-gold', resource: button.dataset.resource ?? '' });
+    },
+    /** Test mode checkbox: every action is free while it is on. */
+    'free-play': (box) => {
+      state.freePlay = box instanceof HTMLInputElement ? box.checked : !state.freePlay;
+      log(state.freePlay ? 'log.free-play-on' : 'log.free-play-off');
     },
     choose: (button) => {
       if (ctl.popup?.kind !== 'menu') return;

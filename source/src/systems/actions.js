@@ -3,7 +3,7 @@
 // a result for the log. Missing resources are paid with gold, 1:1, automatically (except trades).
 // Rules: docs/trial-rules.md; costs in config.js (COSTS).
 
-import { COSTS, GOLD, MOVE, PORT_TRADE, RESOURCES, TROOPS } from '../config.js';
+import { COSTS, GOLD, MOVE, PORT_TRADE, RESOURCES, ROADS, TROOPS } from '../config.js';
 import {
   areNeighbors,
   cellCorners,
@@ -15,7 +15,8 @@ import {
   isPoint,
   pointCells,
   pointKind,
-  pointNeighbors
+  pointNeighbors,
+  pointsShareCell
 } from './board.js';
 import { buildingBonus, resolveFight } from './combat.js';
 import {
@@ -93,6 +94,9 @@ export function costOf(action) {
   }
 }
 
+/** What the active player really pays: nothing in free play (test mode), otherwise costOf. */
+const priceOf = (/** @type {GameState} */ state, /** @type {Action} */ action) => (state.freePlay ? {} : costOf(action));
+
 /** Resources a port can trade: those of the normal cells it touches. */
 export const portGoods = (/** @type {GameState} */ state, /** @type {number} */ point) =>
   [...new Set(pointCells(point).map((c) => state.cells[c].resource))].filter((r) => RESOURCES.includes(/** @type {any} */ (r)));
@@ -119,9 +123,15 @@ export function portTradeOptions(state, point) {
   return options.map((o) => Object.fromEntries(Object.entries(o).filter(([, n]) => n > 0)));
 }
 
-/** True if a road on the edge would connect: one of its ends has the player's building or road. */
+/**
+ * True if a road on the edge would connect: one of its ends has the player's building, or one of their roads
+ * and no rival building (a rival building blocks the way: your roads reach it, but do not go on past it).
+ */
 function connectsRoad(/** @type {GameState} */ state, /** @type {number} */ player, /** @type {number} */ edge) {
-  return edgeEnds(edge).some((p) => buildingAt(state, p)?.owner === player || touchesOwnRoad(state, player, p));
+  return edgeEnds(edge).some((p) => {
+    const building = buildingAt(state, p);
+    return building ? building.owner === player : touchesOwnRoad(state, player, p);
+  });
 }
 
 /** True if one of the player's castles stands on a corner of the cell (they can recruit there). */
@@ -191,19 +201,20 @@ export function checkAction(state, action) {
     if (state.phase !== 'setup' || !isPoint(action.point)) return 'error.invalid-target';
     if (buildingAt(state, action.point)) return 'error.point-taken';
     if (pointKind(action.point) !== 'inner') return 'error.start-inside';
-    if (pointNeighbors(action.point).some((p) => buildingAt(state, p))) return 'error.start-too-close';
+    // Start castles share no cell (no neighbors, no diagonals): nobody recruits next to a rival's start castle.
+    if (Object.keys(state.buildings).some((p) => pointsShareCell(action.point, Number(p)))) return 'error.start-too-close';
     return null;
   }
   if (state.phase === 'setup') return 'error.place-start-first';
   if (state.phase !== 'actions') return 'error.roll-first';
   const me = state.current;
   const purse = state.players[me].resources;
-  const affordable = () => (canPayWithGold(purse, costOf(action)) ? null : 'error.cannot-pay');
+  const affordable = () => (canPayWithGold(purse, priceOf(state, action)) ? null : 'error.cannot-pay');
 
   switch (action.type) {
     case 'build-road':
       if (!isEdge(action.edge)) return 'error.invalid-target';
-      if (roadAt(state, action.edge) !== undefined) return 'error.road-taken';
+      if (roadAt(state, action.edge) === me || (!ROADS.overRival && roadAt(state, action.edge) !== undefined)) return 'error.road-taken';
       if (!connectsRoad(state, me, action.edge)) return 'error.road-not-connected';
       return affordable();
     case 'build-settlement':
@@ -293,7 +304,7 @@ export function applyAction(state, action, rng) {
   const me = state.current;
   const purse = state.players[me].resources;
   const trade = action.type === 'port-trade' || action.type === 'exchange-gold';
-  const goldUsed = trade ? 0 : payWithGold(purse, costOf(action));
+  const goldUsed = trade ? 0 : payWithGold(purse, priceOf(state, action));
   const dice = () => {
     if (!rng) throw new Error(`${action.type} needs dice`);
     return rng;
@@ -306,10 +317,12 @@ export function applyAction(state, action, rng) {
       state.buildings[action.point] = { type: 'castle', owner: me };
       result = { point: action.point, building: 'castle' };
       break;
-    case 'build-road':
+    case 'build-road': {
+      const previousOwner = state.roads[action.edge]; // a rival's, when building over their road
       state.roads[action.edge] = me;
-      result = { edge: action.edge };
+      result = { edge: action.edge, previousOwner };
       break;
+    }
     case 'build-settlement':
       state.buildings[action.point] = { type: 'settlement', owner: me };
       result = { point: action.point };

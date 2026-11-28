@@ -250,6 +250,21 @@ button.small {
   font-size: 12px;
 }
 
+/* Test mode checkbox: every action is free. */
+.free-play {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.free-play:has(input:checked) {
+  color: var(--accent, #ffd166);
+  font-weight: 600;
+}
+
 .context {
   min-height: 64px;
 }

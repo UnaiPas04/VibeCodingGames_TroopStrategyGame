@@ -19,7 +19,7 @@ Build: roads, then settlements, then promotions. Troops protect them and attack 
 | Action | Mouse | Keyboard |
 | ------ | ----- | -------- |
 | Place your start castle (setup) | Click a free inner intersection (not next to another castle) | – |
-| Build a road | Click a dashed mark in the middle of a cell side (one click; the pointer shows the cost) | – |
+| Build a road | Click a dashed mark in the middle of a cell side (one click; the pointer shows the cost). Marks over rival roads take them over | – |
 | Build a settlement | Click a circle on an intersection next to your road (one click) | – |
 | Promote (castle, cannon or port), trade at a port, move a settlement | Click the ring around your building, then pick in the popup (moving: then click the destination) | Tab, Enter |
 | Recruit 2 troops | Click a cell next to your castle (one click) | – |
@@ -28,6 +28,7 @@ Build: roads, then settlements, then promotions. Troops protect them and attack 
 | Building attack | Click the ring around a rival building (next to one of your buildings, or with your troops around it): the form shows both totals and the odds | Fight: Enter |
 | Exchange gold for a card | Panel buttons | Tab, Enter |
 | End turn | Panel button | Tab, Enter |
+| Free play (test mode: every action is free, for everyone) | Panel checkbox "Free play (test)" | Tab, Space |
 | Cancel, or pause | – | Escape |
 
 The dice are rolled automatically. Hovering a road mark or a circle shows the building in faded color and its cost. Clicking a cell shows its details.
@@ -84,3 +85,7 @@ Simulation: `npm run simulate -- 20 balanced warlord 150` (games, two bot styles
 | 2026-11-27 | Troops back, buildings first: 8 troops block a cell for the rivals; recruit 4 for 1 grain next to castles; moves only to cells touching your roads; troop attack (2 iron) and building attack (3 iron + 2 gold, topples); the last player with buildings wins. Castle 4 stone + 1 wood. Bots (10 games, balanced vs warlord, 150 turns): 3 games end (62–70 turns); troops fill 56% of the board by turn 50 and 75% by turn 100; grain then piles up (100–240 in hand). | Pending playtest. |
 | 2026-11-27 | Troops move to cells next to your buildings; your troops inside the attacked cell join the fight (and fall if you lose); attack from inside with all troops; recruit 4 for 2 grain; building attack 2 iron. Bots (16 games each): 10/16 end, median 45–54 turns, but some end at turn 5 (start buildings side by side). Next rework decided (troops at half scale, attack/defense per building, cannon, building attack rework): see trial-rules.md. | Pending playtest. |
 | 2026-11-28 | Rework: troops at half scale (4 per cell, worth 2 in fights, 4 block a cell); attack and defense per building; cannon (3 stone + 2 iron, attack 4); start castle inside only, not next to another one; building attack (2 iron + 1 gold) by click on the rival building: neighbors and troops around it count, a win destroys it, the loser loses 2 troops per cell around it. Bots (16 games, 150 turns): balanced vs balanced 14/16 end, median 64 turns (18–105); balanced vs warlord 10/16 end, median 57 (30–89); no more turn-5 eliminations. | Pending playtest. |
+| 2026-11-28 | You can build over a connected rival road (2 wood) and take it, so rival roads never wall you in. Free play checkbox in the panel (every action free) to test mechanics. | Pending playtest. |
+| 2026-11-28 | Rival buildings block the way: your road can reach a rival building but not go on past it. Bots (64 games, 150 turns): with this block, building over rival roads lets more games end (balanced vs balanced 55 → 60 of 64, balanced vs warlord 50 → 57); without the block it made no difference. Bots never trade at ports (they value gold like any card). | Pending playtest. |
+| 2026-11-28 | Bot fix: the "games that never end" (6–11%) were a bot bug, not a rule problem. The leader (20+ castles, 1000+ cards of each kind) kept the loser's last settlements surrounded instead of destroying them, because the surrounding scored more than the building. Each standing building now has its own value. Bots (64 games, 500 turns, current rules): **every game ends**; balanced vs balanced median 52 (12–120), balanced vs warlord 57 (12–134), expander vs warlord 55 (12–140); 78–84% end by turn 70. A few games still end at turn 12. | Keep the bot fix. |
+| 2026-11-28 | Short games (by turn 20, ~6%): the loser barely acts. Starting with stone decides a lot (when only one player has it, they win 24 of 26), and gold helps (65–73%: building attacks need gold); the odds of the numbers do not matter. Start castles now share no cell (no diagonal). Bots (64 games, 500 turns): every game ends; the turn-12 game is gone (shortest now 16); medians 52 / 59 / 56; 78–83% end by turn 70. | Keep; start with a castle (not 2 settlements). |

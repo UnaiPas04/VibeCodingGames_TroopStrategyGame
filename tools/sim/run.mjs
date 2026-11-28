@@ -53,7 +53,8 @@ export function playGame(seed, styles, stats, maxTurns) {
     for (const g of roll.gains) stats[g.player].income[g.resource] += g.amount;
     playTurn(state, rng, styles[me], 25, (type, change, result) => {
       my.actions[type] = (my.actions[type] ?? 0) + 1;
-      if ((type === 'attack' && result.attackerWins) || (type === 'attack-building' && result.toppled)) my.won[type] = (my.won[type] ?? 0) + 1;
+      if ((type === 'attack' || type === 'attack-building') && result.attackerWins) my.won[type] = (my.won[type] ?? 0) + 1;
+      if (type === 'build-road' && result.previousOwner !== undefined) my.actions['road-taken'] = (my.actions['road-taken'] ?? 0) + 1;
       my.spent[type] ??= {};
       for (const [r, n] of Object.entries(change)) {
         if (n < 0) my.spent[type][r] = (my.spent[type][r] ?? 0) - n;

@@ -38,7 +38,7 @@ All costs and numbers are **placeholders** to be tuned in playtests. Every one o
 ## B1. Setup
 
 - In player order, each player places **one free castle** on a free **inner** intersection (never on the coast: only castles recruit troops).
-- Start castles cannot be **neighbors** (one side apart); diagonal is allowed.
+- Start castles cannot **share a cell**: not neighbors (one side apart), not diagonal. So nobody can recruit troops in a cell of a rival's start castle.
 - Then turn 1 starts with the first player.
 
 ## B2. Buildings
@@ -62,7 +62,9 @@ Each building has an **attack** and a **defense** value (used in fights, added t
 
 ## B4. Roads and settlements
 
-- A road goes on a free cell side. It must **start at one of your buildings or at one of your roads** (one of its two ends touches them). Rival buildings do not block roads (for now).
+- A road goes on a cell side. It must **start at one of your buildings or at one of your roads** (one of its two ends touches them).
+- **Rival buildings block the way:** your road can reach a rival building, but no road of yours can go on from that intersection (unless it is your building). Example: you at (0,0) and the rival at (0,1): you can build a road up to their building, not a road out of it.
+- You can also **build over a rival road** (same rules and price): it **becomes yours**. So rival roads never wall you in.
 - A settlement goes on a **free intersection that touches one of your roads**.
 
 ## B5. Moving a settlement
@@ -145,5 +147,4 @@ The early expansion runs on wood; the late promotions run on stone; troops run o
 
 - **Game length:** target about 70 turns (the first turns go fast, with little to buy). The cards for 2, 7 and 12 will change it. See the simulation results in [game-design.md](game-design.md#log).
 - **Cards still pile up late** (300–800 in hand after turn 100), once there is no room left to build or recruit.
-- Should rival buildings block roads?
 - Can a castle or port also be placed (not only promoted) later in the game?

@@ -22,6 +22,8 @@ import { blockerOf, buildingsOf, roadsOf, troopsOf, troopsOnBoard } from '../../
  * @property {number} road Each road.
  * @property {number} site Share of the production of each free intersection next to an own road (a place for a settlement).
  * @property {Record<string, number>} building Value of each building type.
+ * @property {number} standing Each building still standing, whatever its type (the last one standing wins); it must
+ *   outweigh the support of the cells around a rival building, or a bot would rather keep it surrounded than destroy it.
  * @property {number} troop Each troop on the board.
  * @property {number} support Each cell next to a building (own or rival) where the player leads in troops.
  * @property {number} minGain Smallest score gain worth an action.
@@ -29,11 +31,11 @@ import { blockerOf, buildingsOf, roadsOf, troopsOf, troopsOnBoard } from '../../
 
 /** @type {Record<string, Style>} */
 export const STYLES = {
-  balanced: { name: 'balanced', production: 6, card: 0.35, road: 0.2, site: 0.4, building: { settlement: 2, castle: 4, cannon: 3, port: 4 }, troop: 0.3, support: 0.6, minGain: 0.05 },
+  balanced: { name: 'balanced', production: 6, card: 0.35, road: 0.2, site: 0.4, building: { settlement: 2, castle: 4, cannon: 3, port: 4 }, standing: 4, troop: 0.3, support: 0.6, minGain: 0.05 },
   // Builds wide and keeps few troops.
-  expander: { name: 'expander', production: 6, card: 0.3, road: 0.4, site: 0.6, building: { settlement: 2.5, castle: 3, cannon: 2, port: 3 }, troop: 0.2, support: 0.3, minGain: 0.05 },
+  expander: { name: 'expander', production: 6, card: 0.3, road: 0.4, site: 0.6, building: { settlement: 2.5, castle: 3, cannon: 2, port: 3 }, standing: 3, troop: 0.2, support: 0.3, minGain: 0.05 },
   // Many troops: blocks cells and attacks buildings.
-  warlord: { name: 'warlord', production: 5, card: 0.25, road: 0.2, site: 0.3, building: { settlement: 2, castle: 4, cannon: 5, port: 3 }, troop: 0.5, support: 1.2, minGain: 0.05 }
+  warlord: { name: 'warlord', production: 5, card: 0.25, road: 0.2, site: 0.3, building: { settlement: 2, castle: 4, cannon: 5, port: 3 }, standing: 6, troop: 0.5, support: 1.2, minGain: 0.05 }
 };
 
 /** Ways to roll each sum with two dice, ignoring the rerolled sums (2, 7, 12): 28 in total. */
@@ -74,7 +76,7 @@ function value(s, p, st) {
   let v = 0;
   const own = buildingsOf(s, p);
   if (own.length === 0) return -1000;
-  for (const [point, b] of own) v += st.production * pointYield(s, point, b.type, p) + (st.building[b.type] ?? 0);
+  for (const [point, b] of own) v += st.production * pointYield(s, point, b.type, p) + (st.building[b.type] ?? 0) + st.standing;
   for (const n of Object.values(s.players[p].resources)) v += st.card * n;
   const roads = roadsOf(s, p);
   v += st.road * roads.length;
