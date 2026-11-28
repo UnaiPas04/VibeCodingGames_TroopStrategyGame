@@ -18,7 +18,8 @@ Build: roads, then settlements, then promotions. Troops protect them and attack 
 
 | Action | Mouse | Keyboard |
 | ------ | ----- | -------- |
-| Place your start castle (setup) | Click a free inner intersection (not next to another castle) | – |
+| Pick the board size (4 x 4, 5 x 5 or 6 x 6; remembered) | Main menu toggles, before the player count | Tab, Enter |
+| Place your start building (setup) | Click a free intersection: inside it is a castle, on the coast a port (not touching a cell of another start building) | – |
 | Build a road | Click a dashed mark in the middle of a cell side (one click; the pointer shows the cost). Marks over rival roads take them over | – |
 | Build a settlement | Click a circle on an intersection next to your road (one click) | – |
 | Promote (castle, cannon or port), trade at a port, move a settlement | Click the ring around your building, then pick in the popup (moving: then click the destination) | Tab, Enter |
@@ -26,12 +27,13 @@ Build: roads, then settlements, then promotions. Troops protect them and attack 
 | Move troops | Click one of your cells (all its troops are picked: change the number with − + or the mouse wheel), then a highlighted cell (next to one of your buildings); a box shows the price: Accept, or click the same cell again | Accept: Enter |
 | Troop attack | With troops selected, click a red neighboring cell (your troops already there help); or, in the menu of your selected cell, attack the rivals inside it with all your troops. The form shows the odds | Fight: Enter |
 | Building attack | Click the ring around a rival building (next to one of your buildings, or with your troops around it): the form shows both totals and the odds | Fight: Enter |
-| Exchange gold for a card | Panel buttons | Tab, Enter |
+| Roll the dice | Click the dice under the board (they pulse when it is time to roll); they roll for 1.5 s | Tab, Enter |
+| Bank trade (4 cards of one resource → 1 gold) | Hover one of your cards (under the board): click its [●] 4:1 [●] button | Tab, Enter |
 | End turn | Panel button | Tab, Enter |
 | Free play (test mode: every action is free, for everyone) | Panel checkbox "Free play (test)" | Tab, Space |
 | Cancel, or pause | – | Escape |
 
-The dice are rolled automatically. Hovering a road mark or a circle shows the building in faded color and its cost. Clicking a cell shows its details.
+Your cards and the dice are under the board, the bank above it. After a roll the rolled numbers pulse and keep a white ring; the cards you get fly from each cell to your hand, and a bank trade sends your cards to the bank and the gold back. Hovering a road mark or a circle shows the building in faded color and its cost. Clicking a cell shows its details.
 
 ## Core loop
 
@@ -66,14 +68,17 @@ Everything is in `source/src/config.js`:
 | `TROOPS` | Troops per cell (4 also block it), troops per recruit, fight value per troop, troops lost around an attacked building. |
 | `MOVE` | Grain per troop and cell, farthest destination. |
 | `BUILDING_STATS` | Attack and defense of each building type. |
-| `BOARD.numbers`, `extraNumbers`, `goldCells` | Numbers per quadrant and gold cell places. |
-| `AUTO_ROLL` | Roll the dice automatically at the start of each turn. |
+| `BOARD.sizes`, `defaultSize`, `layouts` | Board sizes in the menu; per size, gold cells (and how many are picked at random) and whether each quadrant is balanced on its own. |
+| `BOARD.numbers`, `extraNumbers` | Numbers of each region (whole board, or each 6 x 6 quadrant). |
+| `AUTO_ROLL` | Roll the dice automatically at the start of each turn (off: click the dice). |
+| `DICE`, `FX` | Dice roll time, rolled number pulse, flying card tokens. |
 | `PORT_TRADE` | Port goods paid for 1 gold. |
+| `BANK_TRADE` | Cards of one resource paid for 1 gold, without a port. |
 | `BOARD.rerollSums` | Dice sums rolled again. |
 
-Debug: `?debug` shows the overlay; `?seed=N` repeats a board; `?scene=play&players=3` skips the menu. `window.__game.play` has `act(action)`, `roll()`, `endTurn()`, `click({point} | {edge} | {cell})`, `choose(index)`, `press(action)`, `setCount(n)` and `state()`.
+Debug: `?debug` shows the overlay; `?seed=N` repeats a board; `?scene=play&players=3&size=5` skips the menu. `window.__game.play` has `act(action)`, `roll()`, `endTurn()`, `click({point} | {edge} | {cell})`, `choose(index)`, `press(action)`, `setCount(n)` and `state()`.
 
-Simulation: `npm run simulate -- 20 balanced warlord 150` (games, two bot styles, turns) prints results, game length, income, spending, leftover cards, what was built, how much of the board troops fill and how many cells are blocked.
+Simulation: `npm run simulate -- 20 balanced warlord 150 6` (games, two bot styles, turns, board size) prints results, game length, income, spending, leftover cards, what was built, how much of the board troops fill and how many cells are blocked.
 
 ## Log
 
@@ -89,3 +94,10 @@ Simulation: `npm run simulate -- 20 balanced warlord 150` (games, two bot styles
 | 2026-11-28 | Rival buildings block the way: your road can reach a rival building but not go on past it. Bots (64 games, 150 turns): with this block, building over rival roads lets more games end (balanced vs balanced 55 → 60 of 64, balanced vs warlord 50 → 57); without the block it made no difference. Bots never trade at ports (they value gold like any card). | Pending playtest. |
 | 2026-11-28 | Bot fix: the "games that never end" (6–11%) were a bot bug, not a rule problem. The leader (20+ castles, 1000+ cards of each kind) kept the loser's last settlements surrounded instead of destroying them, because the surrounding scored more than the building. Each standing building now has its own value. Bots (64 games, 500 turns, current rules): **every game ends**; balanced vs balanced median 52 (12–120), balanced vs warlord 57 (12–134), expander vs warlord 55 (12–140); 78–84% end by turn 70. A few games still end at turn 12. | Keep the bot fix. |
 | 2026-11-28 | Short games (by turn 20, ~6%): the loser barely acts. Starting with stone decides a lot (when only one player has it, they win 24 of 26), and gold helps (65–73%: building attacks need gold); the odds of the numbers do not matter. Start castles now share no cell (no diagonal). Bots (64 games, 500 turns): every game ends; the turn-12 game is gone (shortest now 16); medians 52 / 59 / 56; 78–83% end by turn 70. | Keep; start with a castle (not 2 settlements). |
+| 2026-11-28 | Troops worth 1 in fights instead of 2 (`TROOPS.fightValue`). With 2, troops decided almost every fight (up to 32 in a building attack against at most 16 from buildings) and 2 troops for 2 grain matched a cannon; with 1, a troop weighs like a settlement and where you place cannons and castles matters. The die weighs more (±5 = 5 troops), but the popup shows the win chance before every attack, so the risk is the player's choice. Bots (64 games per matchup, 150 turns), value 2 → 1: games ended 64 → 61–63 of 64, medians about the same (52–59 → 56–57), ended by turn 70 50–53 → 44–49; building attacks won 69–74% → 61–62%, with 14–19 attempts per game instead of 12–14; more recruits (40 → 49–56 per game) and a few more promotions (19–20 → 22–25). | Retune: pending playtest. |
+| 2026-11-28 | Board size in the main menu: 4 x 4 (1 gold cell, one of the 4 center cells at random), 5 x 5 (gold at (2,2) and (4,4) counting from 1), 6 x 6 (unchanged, default). On small boards, when no spaced start place is left, the start castle can go on any free inner intersection. Bots (16 games, balanced vs balanced, 300 turns): 4 x 4 15/16 end, median 67 (22–293); 5 x 5 16/16, median 57 (24–83); 6 x 6 14/16, median 67 (18–136). | Pending playtest. |
+| 2026-11-28 | 4 x 4 balanced by quadrants: every 2 x 2 quadrant has wood and stone (no resource twice) and one number of each odds (6/8, 5/9, 4/10, 3/11), so every corner start can expand. | Pending playtest. |
+| 2026-11-28 | The first building can also be a port on the coast (any board size), for when the inside has no good place left. Start buildings share no cell. | Pending playtest. |
+| 2026-11-28 | 4 x 4: no start building in the center (only the start building; later it can be built on). | Pending playtest. |
+| 2026-11-28 | Bank trade 4:1 (4 cards of one resource → 1 gold) in the side panel; the "1 gold → 1 card" buttons are gone (gold pays missing cards by itself); the long help text above the players list is gone (a better way to show it is pending). Bots do not use the bank trade yet. | Pending playtest. |
+| 2026-11-28 | UI: cards and dice under the board, bank above it. Click the dice to roll (they pulse at the start of the turn, then show random faces for 1.5 s); the rolled numbers pulse for 2 s and keep a white ring (gold cells no longer have one). The cards you get fly from the cells to your hand (blocked cells pay nothing, so nothing flies). Bank trade from a button over each card (on hover); its cards fly to the bank and the gold back. Blocked cells no longer have a colored frame (it looked like a road). | Pending playtest. |

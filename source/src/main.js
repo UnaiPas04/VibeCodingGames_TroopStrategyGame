@@ -1,5 +1,5 @@
 // Boot: build the shared game context, register scenes and start the loop.
-// URL flags: ?debug  ?seed=123  ?scene=play (skip menus, useful for automated checks)  ?players=3  ?lang=es
+// URL flags: ?debug  ?seed=123  ?scene=play (skip menus, useful for automated checks)  ?players=3  ?size=4  ?lang=es
 
 import { AUDIO_FILES, GAME_ID, KEYS, PAD, SOUND_EVENTS, TITLE, VIEW } from './config.js';
 import { createAudio } from './core/audio.js';
@@ -62,8 +62,9 @@ game.debug = createDebug({
 });
 
 const playScene = createPlayScene(game);
+const titleScene = createTitleScene(game);
 game.sceneList = {
-  title: createTitleScene(game),
+  title: titleScene,
   play: playScene,
   pause: createPauseScene(game),
   gameover: createGameOverScene(game)
@@ -71,7 +72,7 @@ game.sceneList = {
 
 game.actions = {
   ...playScene.actions,
-  'new-game': (button) => game.scenes.switch(game.sceneList.play, { players: Number(button.dataset.players) }),
+  ...titleScene.actions,
   restart: () => game.scenes.switch(game.sceneList.play),
   resume: () => game.scenes.pop(),
   menu: () => game.scenes.switch(game.sceneList.title),
@@ -126,5 +127,5 @@ document.addEventListener('visibilitychange', () => {
 });
 
 const startScene = game.sceneList[params.get('scene') ?? ''] ?? game.sceneList.title;
-game.scenes.switch(startScene, { players: Number(params.get('players') ?? 2) });
+game.scenes.switch(startScene, { players: Number(params.get('players') ?? 2), size: params.has('size') ? Number(params.get('size')) : undefined });
 loop.start();

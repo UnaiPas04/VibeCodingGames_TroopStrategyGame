@@ -1,7 +1,7 @@
 // Game state and read-only queries (pure, no DOM). The state is a plain JSON-friendly object.
 
-import { GOLD, PLAYERS, RESOURCES, TROOPS } from '../config.js';
-import { cellCorners, generateCells, isCell, pointEdges } from './board.js';
+import { BOARD, GOLD, PLAYERS, RESOURCES, TROOPS } from '../config.js';
+import { boardGeometry, checkSize, generateCells } from './board.js';
 
 /** @typedef {Record<string, number>} Purse  Resource cards by name (RESOURCES + GOLD). */
 
@@ -20,6 +20,7 @@ import { cellCorners, generateCells, isCell, pointEdges } from './board.js';
 
 /**
  * @typedef {object} GameState
+ * @property {number} size Cells per board side (one of BOARD.sizes).
  * @property {number} playerCount
  * @property {Player[]} players
  * @property {import('./board.js').Cell[]} cells
@@ -33,23 +34,29 @@ import { cellCorners, generateCells, isCell, pointEdges } from './board.js';
  * @property {boolean} freePlay Test mode: every action is free (trades still need their cards).
  */
 
+/** The geometry of the game's board (cell, intersection and edge ids and their relations). */
+export const boardOf = (/** @type {GameState} */ state) => boardGeometry(state.size);
+
 /** @returns {Purse} */
 export const emptyPurse = () => Object.fromEntries([...RESOURCES, GOLD].map((r) => [r, 0]));
 
 /**
  * New game, in the setup phase: player 0 places their first building.
- * @param {{shuffle: <T>(list: readonly T[]) => T[]}} rng
+ * @param {import('./board.js').BoardRng} rng
  * @param {number} playerCount
+ * @param {number} [size] Cells per board side (one of BOARD.sizes).
  * @returns {GameState}
  */
-export function createState(rng, playerCount) {
+export function createState(rng, playerCount, size = BOARD.defaultSize) {
+  checkSize(size);
   if (!Number.isInteger(playerCount) || playerCount < PLAYERS.min || playerCount > PLAYERS.max) {
     throw new Error(`Player count must be ${PLAYERS.min}-${PLAYERS.max}, got ${playerCount}`);
   }
   return {
+    size,
     playerCount,
     players: Array.from({ length: playerCount }, (_, id) => ({ id, resources: emptyPurse(), eliminated: false })),
-    cells: generateCells(rng).map((cell) => ({ ...cell, troops: Array(playerCount).fill(0) })),
+    cells: generateCells(rng, size).map((cell) => ({ ...cell, troops: Array(playerCount).fill(0) })),
     buildings: {},
     roads: {},
     current: 0,
@@ -63,7 +70,7 @@ export function createState(rng, playerCount) {
 
 /** @param {GameState} state @param {number} cell */
 export function cellAt(state, cell) {
-  if (!isCell(cell)) throw new Error(`Invalid cell: ${cell}`);
+  if (!boardOf(state).isCell(cell)) throw new Error(`Invalid cell: ${cell}`);
   return state.cells[cell];
 }
 
@@ -88,11 +95,11 @@ export const roadsOf = (/** @type {GameState} */ state, /** @type {number} */ pl
 
 /** True if one of the player's roads starts at the intersection. */
 export const touchesOwnRoad = (/** @type {GameState} */ state, /** @type {number} */ player, /** @type {number} */ point) =>
-  pointEdges(point).some((e) => state.roads[e] === player);
+  boardOf(state).pointEdges(point).some((e) => state.roads[e] === player);
 
 /** True if one of the player's buildings stands on a corner of the cell. */
 export const cellTouchesOwnBuilding = (/** @type {GameState} */ state, /** @type {number} */ player, /** @type {number} */ cell) =>
-  cellCorners(cell).some((p) => state.buildings[p]?.owner === player);
+  boardOf(state).cellCorners(cell).some((p) => state.buildings[p]?.owner === player);
 
 /** Players still in the game. */
 export const alivePlayers = (/** @type {GameState} */ state) => state.players.filter((p) => !p.eliminated).map((p) => p.id);

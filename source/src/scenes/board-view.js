@@ -1,9 +1,10 @@
 // Draws the board on the canvas: cells, numbers, troops, roads, buildings and highlights. Greybox shapes only.
 
-import { BOARD_VIEW, PLAYERS, TROOPS, VIEW } from '../config.js';
-import { edgeEnds } from '../systems/board.js';
-import { blockerOf } from '../systems/state.js';
-import { cellCenter, cellRect, edgeMid, pointPos, troopSlot } from './board-layout.js';
+import { BOARD_VIEW, DICE, PLAYERS, TROOPS, VIEW } from '../config.js';
+import { rolledNumberScale } from '../ui/dice-roll.js';
+import { boardLayout } from './board-layout.js';
+
+/** @typedef {import('./board-layout.js').Layout} Layout */
 
 const C = BOARD_VIEW.colors;
 const OUTLINE = '#0d0e13';
@@ -25,6 +26,8 @@ const OUTLINE = '#0d0e13';
  * @property {number | null} [hoverRoad] Road slot under the pointer.
  * @property {{point: number, type: 'settlement' | 'castle' | 'cannon' | 'port'} | null} [ghost] Building a click would place, drawn faded.
  * @property {number} [player] Active player (color of slots and ghosts).
+ * @property {{sum: number, age: number} | null} [rolled] Last roll: the cells with this number get a white ring, and
+ *   their number pulses for DICE.pulseSeconds after the roll (`age`: seconds since the roll).
  */
 
 /** @param {number | null} owner */
@@ -36,40 +39,37 @@ const ownerColor = (owner) => (owner === null ? PLAYERS.grey : PLAYERS.colors[ow
  * @param {Highlights} hl
  */
 export function drawBoard(ctx, state, hl) {
+  const L = boardLayout(state.size);
   ctx.fillStyle = VIEW.background;
   ctx.fillRect(0, 0, VIEW.width, VIEW.height);
   const player = hl.player ?? state.current;
 
-  for (const cell of state.cells) drawCell(ctx, cell);
-  for (const id of hl.moves ?? []) fillCell(ctx, id, C.target);
-  for (const id of hl.attacks ?? []) fillCell(ctx, id, C.attack);
-  for (const cell of state.cells) {
-    const blocker = blockerOf(state, cell.id);
-    if (blocker !== null) strokeCell(ctx, cell.id, PLAYERS.colors[blocker], 6); // blocked for the rivals
-  }
-  for (const cell of state.cells) drawTroops(ctx, cell, hl.preview ?? null);
-  if (hl.hoverCell != null && hl.hoverPoint == null && hl.hoverRoad == null) strokeCell(ctx, hl.hoverCell, 'rgba(255,255,255,0.5)', 2);
-  if (hl.selectedCell != null) strokeCell(ctx, hl.selectedCell, C.select, 3);
+  for (const cell of state.cells) drawCell(ctx, L, cell, hl.rolled ?? null);
+  for (const id of hl.moves ?? []) fillCell(ctx, L, id, C.target);
+  for (const id of hl.attacks ?? []) fillCell(ctx, L, id, C.attack);
+  for (const cell of state.cells) drawTroops(ctx, L, cell, hl.preview ?? null);
+  if (hl.hoverCell != null && hl.hoverPoint == null && hl.hoverRoad == null) strokeCell(ctx, L, hl.hoverCell, 'rgba(255,255,255,0.5)', 2);
+  if (hl.selectedCell != null) strokeCell(ctx, L, hl.selectedCell, C.select, 3);
 
-  for (const [edge, owner] of Object.entries(state.roads)) drawRoad(ctx, Number(edge), ownerColor(owner), 1);
+  for (const [edge, owner] of Object.entries(state.roads)) drawRoad(ctx, L, Number(edge), ownerColor(owner), 1);
   // After the roads, so the slots over rival roads (which can be built over) stay visible.
-  for (const e of hl.roads ?? []) drawRoadSlot(ctx, e, PLAYERS.colors[player], e === hl.hoverRoad);
-  for (const [point, b] of Object.entries(state.buildings)) drawBuilding(ctx, Number(point), b.type, ownerColor(b.owner), 1);
-  for (const id of hl.points ?? []) drawPointCircle(ctx, id, id === hl.hoverPoint, id in state.buildings);
-  if (hl.ghost) drawBuilding(ctx, hl.ghost.point, hl.ghost.type, PLAYERS.colors[player], 0.6);
-  if (hl.sourcePoint != null) ringPoint(ctx, hl.sourcePoint, C.select, 3);
-  for (const p of hl.rings ?? []) ringPoint(ctx, p, C.select, 3);
-  if (hl.source != null) strokeCell(ctx, hl.source, C.select, 4);
+  for (const e of hl.roads ?? []) drawRoadSlot(ctx, L, e, PLAYERS.colors[player], e === hl.hoverRoad);
+  for (const [point, b] of Object.entries(state.buildings)) drawBuilding(ctx, L, Number(point), b.type, ownerColor(b.owner), 1);
+  for (const id of hl.points ?? []) drawPointCircle(ctx, L, id, id === hl.hoverPoint, id in state.buildings);
+  if (hl.ghost) drawBuilding(ctx, L, hl.ghost.point, hl.ghost.type, PLAYERS.colors[player], 0.6);
+  if (hl.sourcePoint != null) ringPoint(ctx, L, hl.sourcePoint, C.select, 3);
+  for (const p of hl.rings ?? []) ringPoint(ctx, L, p, C.select, 3);
+  if (hl.source != null) strokeCell(ctx, L, hl.source, C.select, 4);
 }
 
 /**
  * Troops of a cell on a ring of slots. With a move preview, the troops that leave are faded and the
  * ones that arrive are ghosts with a dashed outline.
- * @param {CanvasRenderingContext2D} ctx
+ * @param {CanvasRenderingContext2D} ctx @param {Layout} L
  * @param {import('../systems/board.js').Cell} cell
  * @param {{from: number, to: number, count: number, player: number} | null} preview
  */
-function drawTroops(ctx, cell, preview) {
+function drawTroops(ctx, L, cell, preview) {
   const slots = TROOPS.maxPerCell;
   const leaving = preview && preview.from === cell.id ? preview.count : 0;
   const arriving = preview && preview.to === cell.id ? preview.count : 0;
@@ -77,9 +77,9 @@ function drawTroops(ctx, cell, preview) {
   cell.troops.forEach((n, player) => {
     // The last `leaving` troops of the mover in the source are the ones that go.
     const firstLeaving = preview && player === preview.player ? n - leaving : n;
-    for (let i = 0; i < n && slot < slots; i++, slot++) drawTroop(ctx, troopSlot(cell.id, slot, slots), PLAYERS.colors[player], i >= firstLeaving ? 'leaving' : 'solid');
+    for (let i = 0; i < n && slot < slots; i++, slot++) drawTroop(ctx, L.troopSlot(cell.id, slot, slots), PLAYERS.colors[player], i >= firstLeaving ? 'leaving' : 'solid');
   });
-  for (let i = 0; i < arriving && slot < slots; i++, slot++) drawTroop(ctx, troopSlot(cell.id, slot, slots), PLAYERS.colors[/** @type {number} */ (preview?.player)], 'arriving');
+  for (let i = 0; i < arriving && slot < slots; i++, slot++) drawTroop(ctx, L.troopSlot(cell.id, slot, slots), PLAYERS.colors[/** @type {number} */ (preview?.player)], 'arriving');
 }
 
 /**
@@ -103,36 +103,41 @@ function drawTroop(ctx, p, color, look) {
   ctx.restore();
 }
 
-/** @param {CanvasRenderingContext2D} ctx @param {number} id @param {string} color */
-function fillCell(ctx, id, color) {
-  const r = cellRect(id);
+/** @param {CanvasRenderingContext2D} ctx @param {Layout} L @param {number} id @param {string} color */
+function fillCell(ctx, L, id, color) {
+  const r = L.cellRect(id);
   ctx.fillStyle = color;
   ctx.fillRect(r.x, r.y, r.w, r.h);
 }
 
-/** @param {CanvasRenderingContext2D} ctx @param {import('../systems/board.js').Cell} cell */
-function drawCell(ctx, cell) {
-  const r = cellRect(cell.id);
+/**
+ * @param {CanvasRenderingContext2D} ctx @param {Layout} L @param {import('../systems/board.js').Cell} cell
+ * @param {{sum: number, age: number} | null} rolled
+ */
+function drawCell(ctx, L, cell, rolled) {
+  const r = L.cellRect(cell.id);
   ctx.fillStyle = C[/** @type {keyof typeof C} */ (cell.resource)];
   ctx.fillRect(r.x, r.y, r.w, r.h);
   ctx.strokeStyle = C.grid;
   ctx.lineWidth = 2;
   ctx.strokeRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2);
-  const c = cellCenter(cell.id);
-  if (cell.kind === 'gold') {
-    // A coin ring marks gold cells.
+  const c = L.cellCenter(cell.id);
+  const hit = rolled !== null && cell.number === rolled.sum;
+  const scale = hit ? rolledNumberScale(rolled.age, DICE) : 1;
+  if (hit) {
+    // The white ring marks the cells of the last roll.
     ctx.beginPath();
-    ctx.arc(c.x, c.y, BOARD_VIEW.numberRadius + 6, 0, Math.PI * 2);
+    ctx.arc(c.x, c.y, BOARD_VIEW.numberRadius * scale + 6, 0, Math.PI * 2);
     ctx.lineWidth = 3;
-    ctx.strokeStyle = '#fff3c4';
+    ctx.strokeStyle = '#ffffff';
     ctx.stroke();
   }
-  drawNumber(ctx, c.x, c.y, cell.number);
+  drawNumber(ctx, c.x, c.y, cell.number, scale);
 }
 
-/** @param {CanvasRenderingContext2D} ctx @param {number} x @param {number} y @param {number} n */
-function drawNumber(ctx, x, y, n) {
-  const radius = BOARD_VIEW.numberRadius;
+/** @param {CanvasRenderingContext2D} ctx @param {number} x @param {number} y @param {number} n @param {number} scale */
+function drawNumber(ctx, x, y, n, scale) {
+  const radius = BOARD_VIEW.numberRadius * scale;
   ctx.beginPath();
   ctx.arc(x, y, radius, 0, Math.PI * 2);
   ctx.fillStyle = C.number;
@@ -147,17 +152,17 @@ function drawNumber(ctx, x, y, n) {
   const pips = 6 - Math.abs(7 - n);
   for (let i = 0; i < pips; i++) {
     ctx.beginPath();
-    ctx.arc(x + (i - (pips - 1) / 2) * 4, y + radius * 0.62, 1.3, 0, Math.PI * 2);
+    ctx.arc(x + (i - (pips - 1) / 2) * 4 * scale, y + radius * 0.62, 1.3 * scale, 0, Math.PI * 2);
     ctx.fill();
   }
 }
 
 /**
  * A road along a cell side, kept clear of the intersections so the buildings stay visible.
- * @param {CanvasRenderingContext2D} ctx @param {number} edge @param {string} color @param {number} alpha
+ * @param {CanvasRenderingContext2D} ctx @param {Layout} L @param {number} edge @param {string} color @param {number} alpha
  */
-function drawRoad(ctx, edge, color, alpha) {
-  const [a, b] = edgeEnds(edge).map(pointPos);
+function drawRoad(ctx, L, edge, color, alpha) {
+  const [a, b] = L.board.edgeEnds(edge).map(L.pointPos);
   const inset = BOARD_VIEW.buildingSize + 4;
   const len = Math.hypot(b.x - a.x, b.y - a.y);
   const ux = (b.x - a.x) / len;
@@ -179,13 +184,13 @@ function drawRoad(ctx, edge, color, alpha) {
 
 /**
  * Where a road can be built: a small dashed mark in the middle of the side; under the pointer, a faded road.
- * @param {CanvasRenderingContext2D} ctx @param {number} edge @param {string} color @param {boolean} hover
+ * @param {CanvasRenderingContext2D} ctx @param {Layout} L @param {number} edge @param {string} color @param {boolean} hover
  */
-function drawRoadSlot(ctx, edge, color, hover) {
-  if (hover) return drawRoad(ctx, edge, color, 0.6);
+function drawRoadSlot(ctx, L, edge, color, hover) {
+  if (hover) return drawRoad(ctx, L, edge, color, 0.6);
   // A short dashed stroke along the side, unlike the round intersection circles.
-  const m = edgeMid(edge);
-  const [a, b] = edgeEnds(edge).map(pointPos);
+  const m = L.edgeMid(edge);
+  const [a, b] = L.board.edgeEnds(edge).map(L.pointPos);
   const half = 14;
   const ux = Math.sign(b.x - a.x);
   const uy = Math.sign(b.y - a.y);
@@ -204,13 +209,13 @@ function drawRoadSlot(ctx, edge, color, hover) {
 /**
  * Clickable circle on an intersection: place, build, promote, trade or move a settlement.
  * Around an existing building it is a ring, so the building stays visible.
- * @param {CanvasRenderingContext2D} ctx
+ * @param {CanvasRenderingContext2D} ctx @param {Layout} L
  * @param {number} id
  * @param {boolean} hover
  * @param {boolean} hasBuilding
  */
-function drawPointCircle(ctx, id, hover, hasBuilding) {
-  const { x, y } = pointPos(id);
+function drawPointCircle(ctx, L, id, hover, hasBuilding) {
+  const { x, y } = L.pointPos(id);
   ctx.beginPath();
   if (hasBuilding) {
     ctx.arc(x, y, BOARD_VIEW.buildingSize + 6, 0, Math.PI * 2);
@@ -228,14 +233,14 @@ function drawPointCircle(ctx, id, hover, hasBuilding) {
 }
 
 /**
- * @param {CanvasRenderingContext2D} ctx
+ * @param {CanvasRenderingContext2D} ctx @param {Layout} L
  * @param {number} point
  * @param {'settlement' | 'castle' | 'cannon' | 'port'} type
  * @param {string} color
  * @param {number} alpha
  */
-function drawBuilding(ctx, point, type, color, alpha) {
-  const { x, y } = pointPos(point);
+function drawBuilding(ctx, L, point, type, color, alpha) {
+  const { x, y } = L.pointPos(point);
   const s = BOARD_VIEW.buildingSize;
   ctx.save();
   ctx.globalAlpha = alpha;
@@ -288,17 +293,17 @@ function drawBuilding(ctx, point, type, color, alpha) {
   ctx.restore();
 }
 
-/** @param {CanvasRenderingContext2D} ctx @param {number} id @param {string} color @param {number} width */
-function strokeCell(ctx, id, color, width) {
-  const r = cellRect(id);
+/** @param {CanvasRenderingContext2D} ctx @param {Layout} L @param {number} id @param {string} color @param {number} width */
+function strokeCell(ctx, L, id, color, width) {
+  const r = L.cellRect(id);
   ctx.strokeStyle = color;
   ctx.lineWidth = width;
   ctx.strokeRect(r.x + width / 2, r.y + width / 2, r.w - width, r.h - width);
 }
 
-/** @param {CanvasRenderingContext2D} ctx @param {number} id @param {string} color @param {number} width */
-function ringPoint(ctx, id, color, width) {
-  const { x, y } = pointPos(id);
+/** @param {CanvasRenderingContext2D} ctx @param {Layout} L @param {number} id @param {string} color @param {number} width */
+function ringPoint(ctx, L, id, color, width) {
+  const { x, y } = L.pointPos(id);
   ctx.beginPath();
   ctx.arc(x, y, BOARD_VIEW.buildingSize + 5, 0, Math.PI * 2);
   ctx.strokeStyle = color;

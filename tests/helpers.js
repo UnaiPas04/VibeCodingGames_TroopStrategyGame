@@ -2,7 +2,7 @@
 // Board layout (6 x 6): cell id = row * 6 + col; intersection id = row * 7 + col.
 
 import { createRng } from '../source/src/core/rng.js';
-import { edgeBetween } from '../source/src/systems/board.js';
+import { boardGeometry } from '../source/src/systems/board.js';
 import { createState } from '../source/src/systems/state.js';
 
 /** Inner intersection (3,3): touches cells 14, 15, 20, 21; neighbors 17 (up), 25 (right), 31 (down), 23 (left). */
@@ -12,7 +12,7 @@ export const P = 24;
 export const fixedDice = (dice) => ({ int: () => /** @type {number} */ (dice.shift()), shuffle: (/** @type {any[]} */ l) => [...l] });
 
 /** The edge (road place) between two neighboring intersections. */
-export const road = (/** @type {number} */ a, /** @type {number} */ b) => /** @type {number} */ (edgeBetween(a, b));
+export const road = (/** @type {number} */ a, /** @type {number} */ b) => /** @type {number} */ (boardGeometry(6).edgeBetween(a, b));
 
 /**
  * A state in the actions phase with the given resources for every player, and a settlement for each

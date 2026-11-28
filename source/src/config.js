@@ -15,8 +15,7 @@ export const VIEW = {
 
 /** Board drawing, in game units. */
 export const BOARD_VIEW = {
-  margin: 50, // space around the board
-  cell: 100, // cell side
+  margin: 50, // space around the board; the cell side fills the rest of the canvas (100 on a 6 x 6 board)
   numberRadius: 17,
   troopRing: 30, // radius of the circle of troop slots around the cell center
   troopRadius: 11,
@@ -66,16 +65,48 @@ export const RESOURCES = /** @type {const} */ (['wood', 'stone', 'grain', 'iron'
 export const GOLD = 'gold';
 
 export const BOARD = {
-  size: 6, // cells per side; quadrants are size/2 x size/2
-  numbers: [3, 4, 5, 6, 8, 9, 10, 11], // every quadrant gets each number once...
-  extraNumbers: [4, 5, 9, 10], // ...plus one of these (a different one per quadrant), so its 9 cells all have a number
-  // Gold cells [row, col], one per quadrant (quadrant centers). They have a number and produce gold.
-  goldCells: [
-    [1, 1],
-    [1, 4],
-    [4, 4],
-    [4, 1]
-  ],
+  sizes: [4, 5, 6], // board sizes (cells per side) offered in the main menu
+  defaultSize: 6, // size picked until the player chooses another one
+  // Per size: gold cells [row, col] (0-based); they have a number and produce gold.
+  // goldPick: how many of them are used, picked at random (all when missing).
+  // quadrants: balance each quadrant on its own (one gold cell each, in quadrant order: top-left, top-right,
+  // bottom-right, bottom-left); otherwise the whole board is balanced as one region. Quadrants smaller than
+  // BOARD.numbers (4 x 4) get one number of each odds: one of 6 and 8, one of 5 and 9, one of 4 and 10, one of 3 and 11.
+  // leftoverFirst: resources given first to the cells left over after an even share (then a random choice).
+  // noStart: intersections [row, col] (0..size) where no start building can go.
+  /** @type {Record<number, {gold: [number, number][], goldPick?: number, quadrants: boolean, leftoverFirst?: string[], noStart?: [number, number][]}>} */
+  layouts: {
+    4: {
+      gold: [
+        [1, 1],
+        [1, 2],
+        [2, 1],
+        [2, 2]
+      ],
+      goldPick: 1, // one of the 4 center cells
+      quadrants: true, // every corner start (the 4 spaced inner intersections) touches one whole quadrant...
+      leftoverFirst: ['wood', 'stone'], // ...so every quadrant has wood and stone, the gold one too
+      noStart: [[2, 2]] // the center, between the 4 center cells: it would touch a cell of every other inner start
+    },
+    5: {
+      gold: [
+        [1, 1],
+        [3, 3]
+      ], // (2,2) and (4,4) counting from 1, around the center cell (3,3)
+      quadrants: false
+    },
+    6: {
+      gold: [
+        [1, 1],
+        [1, 4],
+        [4, 4],
+        [4, 1]
+      ], // quadrant centers
+      quadrants: true
+    }
+  },
+  numbers: [3, 4, 5, 6, 8, 9, 10, 11], // every region gets these numbers as many whole times as fit...
+  extraNumbers: [4, 5, 9, 10], // ...and its leftover cells get these (shuffled once, handed out in turn: a different one per 6 x 6 quadrant)
   rerollSums: [2, 7, 12] // dice sums that are rolled again
 };
 
@@ -90,7 +121,7 @@ export const PLAYERS = {
 export const TROOPS = {
   maxPerCell: 4, // all players together; 4 of one player block the cell
   recruitBatch: 2, // troops added by one recruit (fewer if the cell has less room)
-  fightValue: 2, // what each troop adds to a fight total (troops are worth 2 of the first version's)
+  fightValue: 1, // what each troop adds to a fight total (1: a troop weighs like a settlement, so buildings matter in fights)
   siegeLoss: 2 // troops the loser of a building attack loses in each cell around the attacked building
 };
 
@@ -114,10 +145,27 @@ export const BUILDING_STATS = {
 /** Cards a building gets when a cell it touches produces (one per building: several buildings add up). */
 export const PRODUCTION = { settlement: 1, castle: 2, cannon: 1, port: 2 };
 
-/** Roll the dice automatically at the start of each turn (it is never a choice). */
-export const AUTO_ROLL = true;
+/** Roll the dice automatically at the start of each turn. Off: the player clicks the dice (they pulse until then). */
+export const AUTO_ROLL = false;
+
+/** Dice and roll animations (seconds). */
+export const DICE = {
+  rollSeconds: 1.5, // random faces after a click on the dice, then the real roll
+  faceEvery: 0.08, // how often the faces change while rolling
+  pulseSeconds: 2, // rolled numbers on the board grow and shrink this long (their white ring stays)
+  pulseScale: 0.35, // extra size of a rolled number at the top of a pulse
+  pulsesPerSecond: 2
+};
+
+/** Flying tokens: cards from a producing cell to your hand, and between your hand and the bank in a trade. */
+export const FX = {
+  flySeconds: 0.7, // flight of one token
+  stagger: 0.09, // delay between tokens of the same flight
+  tokenSize: 16 // diameter in CSS pixels
+};
 
 export const PORT_TRADE = { give: 2, gold: 1 }; // port goods paid -> gold received
+export const BANK_TRADE = { give: 4, gold: 1 }; // cards of one resource paid -> gold received (always, from the side panel)
 
 /** Roads. */
 export const ROADS = {
@@ -149,6 +197,7 @@ export const LOG_LINES = 14; // entries shown in the side panel log
 export const SOUND_EVENTS = {
   'ui:action': 'select',
   'dice:rolled': 'jump',
+  'trade:done': 'coin',
   'road:built': 'select',
   'troops:moved': 'select',
   'fight:won': 'explosion',

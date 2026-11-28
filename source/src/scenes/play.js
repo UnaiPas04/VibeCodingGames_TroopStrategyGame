@@ -1,6 +1,6 @@
 // Hot-seat match: every player takes turns on the same screen.
 // Plays need as few clicks as possible. Setup: each player clicks a free intersection to place their
-// castle (inside the board). Then, each turn the dice roll automatically and:
+// start building (a castle inside the board, a port on the coast). Then, each turn the dice roll automatically and:
 // - a road slot (middle of a cell side) builds a road; a circle builds a settlement (one click);
 // - the ring around a building opens a menu: promote (castle, cannon or port), trade, move a settlement;
 //   a rival building in reach opens the building attack form;
@@ -10,15 +10,17 @@
 //   selected cell again to cancel.
 // The rules live in systems/ (pure); this scene wires input, log, sounds and drawing.
 
-import { AUTO_ROLL, BOARD_VIEW, LOG_LINES, VIEW } from '../config.js';
-import { applyAction, attackBonuses, buildingFight, checkAction, costOf } from '../systems/actions.js';
-import { cellDistance, pointNeighbors } from '../systems/board.js';
+import { AUTO_ROLL, BOARD, BOARD_VIEW, DICE, GOLD, LOG_LINES, VIEW } from '../config.js';
+import { applyAction, attackBonuses, buildingFight, checkAction, costOf, startBuildingAt } from '../systems/actions.js';
 import { activePoints, cellChoices, moveTo, pointChoices, roadSlots, settlementDestinations, sourceTargets } from '../systems/choices.js';
-import { troopsOf } from '../systems/state.js';
+import { boardOf, troopsOf } from '../systems/state.js';
 import { endTurn, newGame, placeStart, rollDice } from '../systems/turn.js';
 import { costText, formatMessage, renderPanel } from '../ui/panel.js';
+import { createDiceRoll } from '../ui/dice-roll.js';
+import { centerOf, flyTokens } from '../ui/fx.js';
+import { createHand } from '../ui/hand.js';
 import { describeChoice, renderHint, renderPopup } from '../ui/popup.js';
-import { cellRect, hitTest, pointPos } from './board-layout.js';
+import { boardLayout } from './board-layout.js';
 import { drawBoard } from './board-view.js';
 
 /** @typedef {import('../ui/panel.js').Message} Message */
@@ -33,9 +35,20 @@ export function createPlayScene(game) {
   const panelRoot = /** @type {HTMLElement} */ (document.getElementById('panel'));
   const popupRoot = /** @type {HTMLElement} */ (document.getElementById('popup'));
   const hintRoot = /** @type {HTMLElement} */ (document.getElementById('hint'));
+  const bankBar = /** @type {HTMLElement} */ (document.getElementById('bank-bar'));
+  const handBar = /** @type {HTMLElement} */ (document.getElementById('hand-bar'));
+  const bankEl = /** @type {HTMLElement} */ (bankBar.querySelector('[data-bank]'));
+  const hand = createHand(handBar, game.t);
+  // The faces shown while the dice roll are only for show: Math.random keeps the seeded game rng (game.rng),
+  // which decides the real roll, the same with or without the animation.
+  const diceRoll = createDiceRoll({ seconds: DICE.rollSeconds, faceEvery: DICE.faceEvery, randomFace: () => 1 + Math.floor(Math.random() * 6) });
   /** @type {import('../systems/state.js').GameState} */
   let state; // created in enter()
   let playerCount = 2;
+  let boardSize = BOARD.defaultSize;
+
+  /** Drawing positions of the current board. */
+  const layout = () => boardLayout(state.size);
 
   const noHighlights = () => ({
     moves: /** @type {number[]} */ ([]),
@@ -56,6 +69,7 @@ export function createPlayScene(game) {
     /** What is under the pointer. @type {{cell: number | null, point: number | null, road: number | null}} */
     hover: { cell: null, point: null, road: null },
     /** Last hint shown, to update it only when it changes. */ hintKey: '',
+    /** Seconds since the last roll (the rolled numbers pulse on the board for a while). */ rolledAge: 0,
     hl: noHighlights()
   };
 
@@ -82,6 +96,39 @@ export function createPlayScene(game) {
     };
   }
 
+  /** Client position (CSS pixels, for flying tokens) of a point in game units. */
+  function toClient(/** @type {{x: number, y: number}} */ g) {
+    const canvas = game.view.canvas.getBoundingClientRect();
+    return { x: canvas.left + (g.x / VIEW.width) * canvas.width, y: canvas.top + (g.y / VIEW.height) * canvas.height };
+  }
+
+  /** Cards and dice under the board. */
+  function renderHand() {
+    hand.update({
+      purse: state.players[state.current].resources,
+      canTrade: state.phase === 'actions',
+      dice: diceRoll.rolling ? 'rolling' : state.phase === 'roll' ? 'ready' : 'idle',
+      faces: diceRoll.rolling ? diceRoll.faces : state.dice
+    });
+  }
+
+  /** Bank trade: the paid cards fly from the hand to the bank, then the gold flies back. @param {Record<string, any>} r */
+  function showBankTrade(r) {
+    const bank = centerOf(bankEl);
+    const arrived = flyTokens({ from: centerOf(hand.card(r.resource)), to: bank, color: BOARD_VIEW.colors[/** @type {keyof typeof BOARD_VIEW.colors} */ (r.resource)], count: r.paid });
+    flyTokens({ from: bank, to: centerOf(hand.card(GOLD)), color: BOARD_VIEW.colors.gold, count: r.gold, delay: arrived });
+  }
+
+  /** Production: the cards the active player gets fly from each cell to their hand (blocked cells pay nothing, so nothing flies). */
+  function showGains(/** @type {{cell: number, player: number, resource: string, amount: number}[]} */ gains) {
+    gains
+      .filter((g) => g.player === state.current)
+      .forEach((g, i) => {
+        const color = BOARD_VIEW.colors[/** @type {keyof typeof BOARD_VIEW.colors} */ (g.resource)];
+        flyTokens({ from: toClient(layout().cellCenter(g.cell)), to: centerOf(hand.card(g.resource)), color, count: g.amount, delay: i * 0.15 });
+      });
+  }
+
   /** Troops of the active player in the selected cell. */
   const sourceTroops = () => (ctl.source === null ? 0 : troopsOf(state, ctl.source, state.current));
 
@@ -104,6 +151,7 @@ export function createPlayScene(game) {
       ctl.hl.roads = roadSlots(state);
     }
     renderPanel(panelRoot, { state, infoCell: ctl.infoCell, message: ctl.message, log: ctl.log }, game.t);
+    renderHand();
     const compact = ctl.popup?.kind === 'menu' && ctl.popup.compact;
     renderPopup(popupRoot, ctl.popup, toUi(ctl.popupAt, compact ? undefined : { x: 16, y: -16 }), state, game.t);
     ctl.hintKey = '-'; // force the hint to refresh (or hide) on the next update
@@ -131,8 +179,8 @@ export function createPlayScene(game) {
     if (!action) return renderHint(hintRoot, null, { left: 0, top: 0 });
     const text =
       action.type === 'move'
-        ? game.t('move.preview', { count: action.count, cells: cellDistance(action.from, action.to), cost: costText(game.t, costOf(action)) })
-        : (({ label, cost }) => `${label} · ${cost}`)(describeChoice(game.t, { kind: 'action', action }));
+        ? game.t('move.preview', { count: action.count, cells: boardOf(state).cellDistance(action.from, action.to), cost: costText(game.t, costOf(state, action)) })
+        : (({ label, cost }) => `${label} · ${cost}`)(describeChoice(game.t, state, { kind: 'action', action }));
     renderHint(hintRoot, text, toUi(game.input.pointer, { x: 14, y: 14 }));
   }
 
@@ -183,8 +231,10 @@ export function createPlayScene(game) {
         log('log.trade', { player, pay: r.paid });
         game.events.emit('building:changed');
         break;
-      case 'exchange-gold':
-        log('log.exchange', { player, resource: r.resource });
+      case 'bank-trade':
+        log('log.bank', { player, resource: r.resource, paid: r.paid, gold: r.gold });
+        game.events.emit('trade:done');
+        showBankTrade(r);
         break;
       case 'recruit':
         log('log.recruit', { player, count: r.count });
@@ -231,7 +281,7 @@ export function createPlayScene(game) {
     const own = cellChoices(state, cell, cell);
     ctl.popup = null;
     if (own.length === 0 && ctl.count < 2) return;
-    const rect = cellRect(cell);
+    const rect = layout().cellRect(cell);
     ctl.popup = { kind: 'menu', choices: own, compact: true, count: ctl.count, max: ctl.count };
     ctl.popupAt = { x: rect.x + 4, y: rect.y + rect.h * 0.45 };
   }
@@ -244,7 +294,7 @@ export function createPlayScene(game) {
 
   /** Point just right of a cell, so a box placed there leaves the cell (and its ghost troops) visible. */
   function besideCell(/** @type {number} */ cell) {
-    const r = cellRect(cell);
+    const r = layout().cellRect(cell);
     return { x: r.x + r.w - 12, y: r.y + 14 };
   }
 
@@ -274,12 +324,12 @@ export function createPlayScene(game) {
   /** @param {Extract<Choice, {kind: 'attack-building'}>} choice */
   function openBuildingAttack(choice) {
     ctl.popup = { kind: 'attack-building', target: choice.target, building: state.buildings[choice.target].type, ...buildingFight(state, choice.target) };
-    ctl.popupAt = pointPos(choice.target);
+    ctl.popupAt = layout().pointPos(choice.target);
   }
 
   /** The attacked building and the attacker's buildings that join the attack (white rings). */
   function buildingAttackRings(/** @type {number} */ target) {
-    return [target, ...pointNeighbors(target).filter((p) => state.buildings[p]?.owner === state.current)];
+    return [target, ...boardOf(state).pointNeighbors(target).filter((p) => state.buildings[p]?.owner === state.current)];
   }
 
   /** @param {Choice} choice */
@@ -307,7 +357,7 @@ export function createPlayScene(game) {
     ctl.popupAt = at;
   }
 
-  /** @param {ReturnType<typeof hitTest>} hit */
+  /** @param {ReturnType<import('./board-layout.js').Layout['hitTest']>} hit */
   function onBoardClick(hit) {
     if (ctl.popup) {
       const pending = ctl.popup.kind === 'move' ? ctl.popup : null;
@@ -323,7 +373,7 @@ export function createPlayScene(game) {
       ctl.sourcePoint = null;
       return;
     }
-    if (circle !== null) return offer(pointChoices(state, circle), pointPos(circle));
+    if (circle !== null) return offer(pointChoices(state, circle), layout().pointPos(circle));
     const road = hit.edgeDistance <= BOARD_VIEW.edgePick && ctl.hl.roads.includes(hit.edge) ? hit.edge : null;
     if (road !== null) return void perform({ type: 'build-road', edge: road });
     if (state.phase !== 'actions') {
@@ -357,6 +407,8 @@ export function createPlayScene(game) {
     if (r.rerolled.length) log('log.rerolled', { sums: r.rerolled });
     for (const g of r.gains) log('log.gain', { player: g.player, amount: g.amount, resource: g.resource });
     if (r.gains.length === 0) log('log.no-gain');
+    ctl.rolledAge = 0;
+    showGains(r.gains);
     game.events.emit('dice:rolled', r);
   }
 
@@ -376,10 +428,14 @@ export function createPlayScene(game) {
   /** Panel and popup buttons (data-action), merged into game.actions by main.js. Each refreshes the view. */
   /** @type {Record<string, (button: HTMLElement) => void>} */
   const actions = {
-    roll,
+    /** Click on the dice: they roll for DICE.rollSeconds, then the real roll happens (see update). */
+    roll: () => {
+      if (state.phase === 'roll') diceRoll.start();
+    },
     'end-turn': finishTurn,
-    exchange: (button) => {
-      perform({ type: 'exchange-gold', resource: button.dataset.resource ?? '' });
+    /** Bank trade: BANK_TRADE.give cards of the button's resource for gold. */
+    bank: (button) => {
+      perform({ type: 'bank-trade', resource: button.dataset.resource ?? '' });
     },
     /** Test mode checkbox: every action is free while it is on. */
     'free-play': (box) => {
@@ -434,6 +490,7 @@ export function createPlayScene(game) {
 
   // The panel is built in JS, so it is redrawn when the language changes.
   game.i18n.onChange(() => {
+    hand.rebuild();
     if (state && !panelRoot.hidden) refresh();
   });
 
@@ -453,7 +510,12 @@ export function createPlayScene(game) {
       if (game.scenes.current?.name === 'play') refresh();
       return ok ? null : ctl.message?.key;
     },
-    roll: () => actions.roll(panelRoot),
+    /** Roll at once, without the dice animation. */
+    roll: () => {
+      diceRoll.cancel();
+      roll();
+      refresh();
+    },
     endTurn: () => actions['end-turn'](panelRoot),
     /** Click an intersection ({point}), a road slot ({edge}) or a cell ({cell}). */
     click: (/** @type {{point?: number, edge?: number, cell?: number}} */ at) => {
@@ -477,25 +539,37 @@ export function createPlayScene(game) {
   return {
     name: 'play',
     actions,
-    enter(/** @type {{players?: number} | undefined} */ data) {
+    enter(/** @type {{players?: number, size?: number} | undefined} */ data) {
       playerCount = data?.players ?? playerCount;
-      state = newGame(game.rng, playerCount);
+      boardSize = data?.size ?? boardSize;
+      state = newGame(game.rng, playerCount, boardSize);
       ctl.log = [];
       ctl.infoCell = null;
       clearSelection();
       game.ui.show(null);
+      diceRoll.cancel();
       panelRoot.hidden = false;
+      bankBar.hidden = false;
+      handBar.hidden = false;
       log('log.setup');
       refresh();
     },
     exit() {
+      diceRoll.cancel();
       panelRoot.hidden = true;
+      bankBar.hidden = true;
+      handBar.hidden = true;
       ctl.popup = null;
       renderPopup(popupRoot, null, { left: 0, top: 0 }, state, game.t);
       renderHint(hintRoot, null, { left: 0, top: 0 });
     },
-    update() {
+    update(/** @type {number} */ dt) {
       const { input } = game;
+      ctl.rolledAge += dt;
+      if (diceRoll.update(dt)) {
+        roll();
+        refresh();
+      } else if (diceRoll.rolling) renderHand();
       if (input.pressed('pause')) {
         if (ctl.popup || ctl.sourcePoint !== null || ctl.source !== null) {
           clearSelection();
@@ -505,7 +579,7 @@ export function createPlayScene(game) {
         }
         return;
       }
-      const hit = hitTest(input.pointer.x, input.pointer.y);
+      const hit = layout().hitTest(input.pointer.x, input.pointer.y);
       const point = hit.pointDistance <= BOARD_VIEW.pointPick && ctl.hl.points.includes(hit.point) ? hit.point : null;
       const road = point === null && hit.edgeDistance <= BOARD_VIEW.edgePick && ctl.hl.roads.includes(hit.edge) ? hit.edge : null;
       ctl.hover = { cell: hit.cell, point, road };
@@ -524,7 +598,7 @@ export function createPlayScene(game) {
       const direct = directAction();
       const ghost =
         direct && (direct.type === 'place-start' || direct.type === 'build-settlement')
-          ? { point: direct.point, type: direct.type === 'place-start' ? /** @type {const} */ ('castle') : /** @type {const} */ ('settlement') }
+          ? { point: direct.point, type: direct.type === 'place-start' ? startBuildingAt(state, direct.point) : /** @type {const} */ ('settlement') }
           : null;
       const pending = ctl.popup?.kind === 'attack' || ctl.popup?.kind === 'move' ? ctl.popup : null;
       const targetCell = ctl.popup?.kind === 'attack' ? ctl.popup.target : ctl.popup?.kind === 'move' ? ctl.popup.to : null;
@@ -538,7 +612,8 @@ export function createPlayScene(game) {
         hoverCell: ctl.hover.cell,
         hoverPoint: ctl.hover.point,
         hoverRoad: ctl.hover.road,
-        ghost
+        ghost,
+        rolled: state.dice && !diceRoll.rolling ? { sum: state.dice[0] + state.dice[1], age: ctl.rolledAge } : null
       });
     },
     debugState() {
@@ -547,6 +622,7 @@ export function createPlayScene(game) {
         current: state.current,
         turn: state.turn,
         dice: state.dice,
+        rolling: diceRoll.rolling,
         source: ctl.source,
         count: ctl.count,
         popup: ctl.popup?.kind ?? null,

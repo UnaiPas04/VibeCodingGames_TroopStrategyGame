@@ -30,15 +30,25 @@ All costs and numbers are **placeholders** to be tuned in playtests. Every one o
 
 ## B0. Board
 
-- 6 x 6 cells. Each quadrant has **1 gold cell** in its center and 8 resource cells: **2 wood, 2 stone, 2 grain, 2 iron**.
-- **Every cell has a number**, gold cells too. Each quadrant gets the numbers **3, 4, 5, 6, 8, 9, 10, 11** once, plus **one extra number** among **4, 5, 9 and 10** (a different one in each quadrant). The 9 numbers are shuffled over the quadrant's 9 cells.
+The board size is picked in the main menu: **4 x 4, 5 x 5 or 6 x 6** (default 6 x 6).
+
+- **6 x 6:** each quadrant has **1 gold cell** in its center and 8 resource cells: **2 wood, 2 stone, 2 grain, 2 iron**.
+  - **Every cell has a number**, gold cells too. Each quadrant gets the numbers **3, 4, 5, 6, 8, 9, 10, 11** once, plus **one extra number** among **4, 5, 9 and 10** (a different one in each quadrant). The 9 numbers are shuffled over the quadrant's 9 cells.
   - On the whole board, 4, 5, 9 and 10 appear 5 times; 3, 6, 8 and 11 appear 4 times.
+- **5 x 5:** **2 gold cells**, at (2,2) and (4,4) counting from 1 (the center cell is (3,3)). The numbers 3–11 (no 7) appear 3 times each, plus one extra among 4, 5, 9 and 10. The 23 resource cells get 5 or 6 of each resource.
+- **4 x 4:** **1 gold cell**, one of the 4 center cells at random. Balanced by **quadrants** (2 x 2), so every corner start (the 4 inner intersections that keep start castles apart) has the same chances:
+  - every quadrant has **wood and stone**, and no resource twice: wood, stone, grain and iron (the gold quadrant: wood, stone, gold and grain or iron);
+  - every quadrant gets **one number of each odds**: one of 6 and 8, one of 5 and 9, one of 4 and 10, one of 3 and 11. On the whole board, each number appears twice.
 - Gold cells belong to nobody: they pay gold to the buildings around them, like any other cell.
 
 ## B1. Setup
 
-- In player order, each player places **one free castle** on a free **inner** intersection (never on the coast: only castles recruit troops).
-- Start castles cannot **share a cell**: not neighbors (one side apart), not diagonal. So nobody can recruit troops in a cell of a rival's start castle.
+- In player order, each player places **one free start building**, on any board size:
+  - a **castle** on a free **inner** intersection (only castles recruit troops), or
+  - a **port** on a free **coast** intersection (or a corner), for when the inside has no good place left.
+- Start buildings cannot **share a cell**: not neighbors (one side apart), not diagonal. So nobody can recruit troops in a cell of a rival's start castle.
+- **4 x 4:** no start building in the **center** (between the 4 center cells): it would share a cell with every other inner intersection. Later in the game the center can be built on as usual.
+  - On small boards the spaced places inside can still run out (on 4 x 4 with 3 or 4 players). Then the castle can go on **any free inner intersection** (the same for a port on the coast).
 - Then turn 1 starts with the first player.
 
 ## B2. Buildings
@@ -50,7 +60,7 @@ Each building has an **attack** and a **defense** value (used in fights, added t
 | Settlement | 1 | 1 | 1 | free intersection next to your road | 2 wood + 1 stone |
 | Castle | 2 | 2 | 2 (x2) | **inside only** (promotion); recruits troops | 4 stone + 1 wood |
 | Cannon | 2 | 4 | 1 | inside or coast (promotion) | 3 stone + 2 iron |
-| Port | 1 | 0 | 2 (x2) | **coast only** (promotion); trades for gold | 3 stone + 2 wood |
+| Port | 1 | 0 | 2 (x2) | **coast only** (promotion, or free start building); trades for gold | 3 stone + 2 wood |
 
 - Castles, cannons and ports are **promotions** of a settlement: click the settlement and pick one.
 
@@ -76,7 +86,8 @@ Each building has an **attack** and a **defense** value (used in fights, added t
 ## B6. Trade and gold
 
 - **Ports** trade 2 cards of the resources of the cells they touch for 1 gold.
-- **Gold** buys any card, 1 for 1 (panel buttons), and pays automatically for the cards you are missing when you buy an action.
+- **Bank trade:** at any time in your turn, **4 cards of one resource** give **1 gold** (side panel buttons). No port needed; ports stay cheaper (2 for 1).
+- **Gold** pays automatically for the cards you are missing when you buy an action, 1 for 1.
 
 ## B7. Troops and blocking
 
@@ -91,8 +102,8 @@ Each building has an **attack** and a **defense** value (used in fights, added t
   - **From a neighboring cell** (sharing a side): the attacker picks how many troops to risk. **Their own troops already in the attacked cell join the fight.**
   - **From inside the cell:** **all** the attacker's troops there fight.
 - If the attacked cell has troops of several rivals, the attacker picks one of them.
-- **Attacker:** troops x 2 + the **attack** of their buildings on the 4 corners of the attacked cell + a die.
-- **Defender:** troops x 2 + the **defense** of their buildings on those corners + a die.
+- **Attacker:** troops (1 each) + the **attack** of their buildings on the 4 corners of the attacked cell + a die.
+- **Defender:** troops (1 each) + the **defense** of their buildings on those corners + a die.
 - The attacker wins only with a higher total (ties go to the defender).
   - **Win:** the defender's troops in that cell die, and the troops from outside move in (as many as fit).
   - **Loss:** **every attacking troop dies**: the ones that came from outside and the attacker's troops inside the cell.
@@ -101,8 +112,8 @@ Each building has an **attack** and a **defense** value (used in fights, added t
 ## B9. Building attack
 
 - Click a **rival building** to attack it. You need one of your buildings on its **4 neighboring intersections**, or troops in the cells around it.
-- **Attacker:** the **attack** of their buildings on its 4 neighboring intersections + their troops in the cells around it (x 2) + a die.
-- **Defender:** the **defense** of the attacked building + the **defense** of their buildings on its 4 neighboring intersections + their troops in the cells around it (x 2) + a die.
+- **Attacker:** the **attack** of their buildings on its 4 neighboring intersections + their troops in the cells around it (1 each) + a die.
+- **Defender:** the **defense** of the attacked building + the **defense** of their buildings on its 4 neighboring intersections + their troops in the cells around it (1 each) + a die.
 - The attacker wins only with a higher total (ties go to the defender).
   - **Win:** the attacked building is **destroyed** (any type), and the defender loses **2 troops in each cell around it** (never below 0: 4, 2, 3, 0 become 2, 0, 1, 0).
   - **Loss:** the attacker loses **2 troops in each cell around the attacked building** (never below 0). The attacking buildings stay.
@@ -115,7 +126,7 @@ Each building has an **attack** and a **defense** value (used in fights, added t
 
 ## Turn
 
-1. **Roll** two dice (automatic). Production (B3).
+1. **Roll** two dice (click the dice). Production (B3).
 2. **Actions**, in any order, as many as you can pay.
 3. **End turn.**
 
@@ -123,7 +134,7 @@ Each building has an **attack** and a **defense** value (used in fights, added t
 
 | Action | Cost |
 | --- | --- |
-| Start castle (setup) | free |
+| Start castle or port (setup) | free |
 | Road | 2 wood |
 | Settlement | 2 wood + 1 stone |
 | Promote to castle | 4 stone + 1 wood |
@@ -131,6 +142,7 @@ Each building has an **attack** and a **defense** value (used in fights, added t
 | Promote to port | 3 stone + 2 wood |
 | Move a settlement (one step) | 2 grain |
 | Port trade | 2 port goods → 1 gold |
+| Bank trade | 4 cards of one resource → 1 gold |
 | Recruit (2 troops) | 2 grain |
 | Move troops | 1 grain per troop and cell |
 | Troop attack | 2 iron |

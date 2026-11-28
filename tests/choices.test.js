@@ -5,22 +5,25 @@ import { test } from 'node:test';
 import { BOARD_VIEW } from '../source/src/config.js';
 import { createRng } from '../source/src/core/rng.js';
 import { portTradeOptions } from '../source/src/systems/actions.js';
-import { edgeBetween } from '../source/src/systems/board.js';
+import { boardGeometry } from '../source/src/systems/board.js';
 import { activePoints, pointChoices, roadSlots, settlementDestinations } from '../source/src/systems/choices.js';
 import { createState } from '../source/src/systems/state.js';
-import { edgeMid, hitTest, pointPos } from '../source/src/scenes/board-layout.js';
+import { boardLayout } from '../source/src/scenes/board-layout.js';
 import { P, setup as setupPlayers } from './helpers.js';
 
+const { edgeBetween } = boardGeometry(6);
+const { edgeMid, hitTest, pointPos } = boardLayout(6);
 const setup = (/** @type {Record<string, number>} */ resources = {}) => setupPlayers(2, resources);
 
 
-test('setup: every free inner intersection offers the start castle, except where it would share a cell with another castle', () => {
+test('setup: every free intersection offers the start building (castle inside, port on the coast)', () => {
   const state = createState(createRng(1), 2);
-  assert.equal(activePoints(state).length, 25, 'the 5 x 5 inner intersections');
+  assert.equal(activePoints(state).length, 49, 'every intersection of the 6 x 6 board');
+  assert.deepEqual(pointChoices(state, 3).map((c) => c.kind === 'action' && c.action.type), ['place-start'], 'a port on the coast');
   assert.deepEqual(pointChoices(state, P).map((c) => c.kind === 'action' && c.action.type), ['place-start']);
   state.buildings[P] = { type: 'castle', owner: 1 };
   assert.deepEqual(pointChoices(state, P), []);
-  assert.equal(activePoints(state).length, 25 - 9, 'the castle, its 4 neighbors and its 4 diagonals are out');
+  assert.equal(activePoints(state).length, 49 - 9, 'the castle, its 4 neighbors and its 4 diagonals are out');
   assert.deepEqual(roadSlots(state), [], 'no roads during the setup');
 });
 

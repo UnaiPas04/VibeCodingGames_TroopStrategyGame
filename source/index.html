@@ -31,6 +31,12 @@
 
       <!-- Texts come from src/i18n/locales/<language>.json through data-i18n attributes. The game name is not translated. -->
       <div id="ui">
+        <!-- Bank, above the board: bank trades send cards here and gold back. -->
+        <div id="bank-bar" hidden>
+          <div class="bank" data-bank><i class="coin"></i><span data-i18n="bank.title"></span></div>
+        </div>
+        <!-- Under the board: the active player's cards and the dice, built by src/ui/hand.js. -->
+        <div id="hand-bar" hidden></div>
         <!-- Side panel, built by src/ui/panel.js during a match. -->
         <aside id="panel" hidden></aside>
         <!-- Popup menu next to the clicked cell or intersection, built by src/ui/popup.js. -->
@@ -41,6 +47,11 @@
         <section class="screen" data-screen="title" hidden>
           <h1>Troop Strategy</h1>
           <p class="hint" data-i18n="title.hint"></p>
+          <!-- Board size: one button per BOARD.sizes, built by the title scene (scenes/menus.js). -->
+          <div class="row size-picker" role="group" data-i18n-attr="aria-label:menu.board-size">
+            <span class="muted" data-i18n="menu.board-size"></span>
+            <span class="row" data-sizes></span>
+          </div>
           <button data-action="new-game" data-players="2" data-i18n="menu.players-2"></button>
           <button data-action="new-game" data-players="3" data-i18n="menu.players-3"></button>
           <button data-action="new-game" data-players="4" data-i18n="menu.players-4"></button>

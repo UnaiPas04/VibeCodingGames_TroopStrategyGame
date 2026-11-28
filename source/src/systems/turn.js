@@ -4,19 +4,19 @@
 
 import { BOARD, PRODUCTION } from '../config.js';
 import { applyAction } from './actions.js';
-import { cellCorners } from './board.js';
-import { blockerOf, createState } from './state.js';
+import { blockerOf, boardOf, createState } from './state.js';
 
 /** @typedef {import('./state.js').GameState} GameState */
 /** @typedef {{int: (min: number, max: number) => number, shuffle: <T>(list: readonly T[]) => T[]}} Rng */
 
 /**
- * Create a game in the setup phase: player 0 places their castle or port first.
+ * Create a game in the setup phase: player 0 places their start castle first.
  * @param {Rng} rng
  * @param {number} playerCount
+ * @param {number} [size] Cells per board side (one of BOARD.sizes; default BOARD.defaultSize).
  */
-export function newGame(rng, playerCount) {
-  return createState(rng, playerCount);
+export function newGame(rng, playerCount, size) {
+  return createState(rng, playerCount, size);
 }
 
 /**
@@ -54,7 +54,7 @@ export function produce(state, sum) {
     const blocker = blockerOf(state, cell.id);
     /** @type {Map<number, number>} */
     const byPlayer = new Map();
-    for (const p of cellCorners(cell.id)) {
+    for (const p of boardOf(state).cellCorners(cell.id)) {
       const b = state.buildings[p];
       if (b && (blocker === null || b.owner === blocker)) byPlayer.set(b.owner, (byPlayer.get(b.owner) ?? 0) + PRODUCTION[b.type]);
     }

@@ -3,9 +3,9 @@
 // attack. Buttons use data-action (handled by the play scene).
 
 import { COSTS, PLAYERS, TROOPS } from '../config.js';
-import { costOf } from '../systems/actions.js';
-import { cellDistance } from '../systems/board.js';
+import { costOf, startBuildingAt } from '../systems/actions.js';
 import { winChance } from '../systems/combat.js';
+import { boardOf } from '../systems/state.js';
 import { costText, playerName } from './panel.js';
 
 /** @typedef {import('./panel.js').Translate} Translate */
@@ -23,18 +23,19 @@ const esc = (/** @type {unknown} */ s) => String(s).replace(/[&<>"]/g, (c) => `&
 /**
  * Label and cost of a choice.
  * @param {Translate} t
+ * @param {import('../systems/state.js').GameState} state
  * @param {Choice} choice
  * @param {boolean} [short] Short labels for the compact menu on a selected cell.
  */
-export function describeChoice(t, choice, short = false) {
+export function describeChoice(t, state, choice, short = false) {
   if (choice.kind === 'move-settlement') return { label: t('choice.move-settlement'), cost: costText(t, COSTS.moveSettlement) };
   if (choice.kind === 'attack') return { label: t(choice.from === choice.target ? 'choice.attack-inside' : 'choice.attack'), cost: costText(t, COSTS.attack) };
   if (choice.kind === 'attack-building') return { label: t('choice.attack-building'), cost: costText(t, COSTS.attackBuilding) };
   const a = choice.action;
-  const cost = costText(t, costOf(a));
+  const cost = costText(t, costOf(state, a));
   switch (a.type) {
     case 'place-start':
-      return { label: t('choice.start-castle'), cost };
+      return { label: t(startBuildingAt(state, a.point) === 'port' ? 'choice.start-port' : 'choice.start-castle'), cost };
     case 'build-road':
       return { label: t('choice.road'), cost };
     case 'build-settlement':
@@ -46,7 +47,7 @@ export function describeChoice(t, choice, short = false) {
     case 'recruit':
       return { label: t(short ? 'choice.recruit-short' : 'choice.recruit'), cost };
     case 'move':
-      return { label: t('choice.move', { count: a.count, cells: cellDistance(a.from, a.to) }), cost };
+      return { label: t('choice.move', { count: a.count, cells: boardOf(state).cellDistance(a.from, a.to) }), cost };
     default:
       return { label: a.type, cost };
   }
@@ -86,15 +87,15 @@ export function renderPopup(root, model, at, state, t) {
       count +
       model.choices
         .map((c, i) => {
-          const { label, cost } = describeChoice(t, c, compact);
+          const { label, cost } = describeChoice(t, state, c, compact);
           return `<button data-action="choose" data-index="${i}"><span>${esc(label)}</span>${cost ? `<small>${esc(cost)}</small>` : ''}</button>`;
         })
         .join('');
   } else if (model.kind === 'move') {
     const action = /** @type {const} */ ({ type: 'move', from: model.from, to: model.to, count: model.count });
     root.innerHTML = `
-      <b>${esc(t('choice.move', { count: model.count, cells: cellDistance(model.from, model.to) }))}</b>
-      <span>${esc(t('move.price', { cost: costText(t, costOf(action)) }))}</span>
+      <b>${esc(t('choice.move', { count: model.count, cells: boardOf(state).cellDistance(model.from, model.to) }))}</b>
+      <span>${esc(t('move.price', { cost: costText(t, costOf(state, action)) }))}</span>
       ${model.max > 1 ? stepper('move-count', model.count, model.max) : ''}
       <div class="row">
         <button class="primary" data-action="confirm-move">${esc(t('action.accept'))}</button>

@@ -1,13 +1,12 @@
 // Headless simulation: bots play many games with the real rules and print statistics
 // (results and game length; economy: income, spending and leftover cards; what they built; troops:
 // how much of the map they fill and how many cells they block; fights).
-// Usage: npm run simulate -- [games] [styleA] [styleB] [maxTurns]
-//   e.g. npm run simulate -- 20 expander warlord 150
+// Usage: npm run simulate -- [games] [styleA] [styleB] [maxTurns] [boardSize]
+//   e.g. npm run simulate -- 20 expander warlord 150 5
 // Styles: see STYLES in tools/sim/bot.mjs. Two players; seats alternate so both styles start first.
 
-import { GOLD, RESOURCES, TROOPS } from '../../source/src/config.js';
+import { BOARD, GOLD, RESOURCES, TROOPS } from '../../source/src/config.js';
 import { createRng } from '../../source/src/core/rng.js';
-import { CELL_COUNT } from '../../source/src/systems/board.js';
 import { blockerOf, buildingsOf, roadsOf, troopsOnBoard } from '../../source/src/systems/state.js';
 import { endTurn, newGame, placeStart, rollDice } from '../../source/src/systems/turn.js';
 import { STYLES, bestStart, playTurn } from './bot.mjs';
@@ -39,10 +38,11 @@ const board = {};
  * @param {import('./bot.mjs').Style[]} styles Style of each seat.
  * @param {ReturnType<typeof emptyStats>[]} stats Stats object of each seat.
  * @param {number} maxTurns
+ * @param {number} [size] Cells per board side (default BOARD.defaultSize).
  */
-export function playGame(seed, styles, stats, maxTurns) {
+export function playGame(seed, styles, stats, maxTurns, size = BOARD.defaultSize) {
   const rng = createRng(seed);
-  const state = newGame(rng, styles.length);
+  const state = newGame(rng, styles.length, size);
   for (const st of stats) st.games++;
   while (state.phase === 'setup') placeStart(state, bestStart(state));
   let turns = 0;
@@ -78,7 +78,7 @@ export function playGame(seed, styles, stats, maxTurns) {
       });
       const all = state.cells.reduce((s, c) => s + c.troops.reduce((x, y) => x + y, 0), 0);
       const b = (board[turns] ??= { fill: 0, blocked: 0, games: 0 });
-      b.fill += all / (CELL_COUNT * TROOPS.maxPerCell);
+      b.fill += all / (state.cells.length * TROOPS.maxPerCell);
       b.blocked += state.cells.filter((c) => blockerOf(state, c.id) !== null).length;
       b.games++;
     }
@@ -117,6 +117,7 @@ function main(argv) {
   const games = Number(argv[0] ?? 20);
   const [a, b] = [STYLES[argv[1] ?? 'balanced'], STYLES[argv[2] ?? 'balanced']];
   const maxTurns = Number(argv[3] ?? 150);
+  const size = Number(argv[4] ?? BOARD.defaultSize);
   if (!a || !b) throw new Error(`Unknown style. Use one of: ${Object.keys(STYLES).join(', ')}`);
   const statsA = emptyStats();
   const statsB = emptyStats();
@@ -125,17 +126,17 @@ function main(argv) {
   const started = Date.now();
   for (let g = 0; g < games; g++) {
     const aFirst = g % 2 === 0;
-    const r = playGame(1000 + g, aFirst ? [a, b] : [b, a], aFirst ? [statsA, statsB] : [statsB, statsA], maxTurns);
+    const r = playGame(1000 + g, aFirst ? [a, b] : [b, a], aFirst ? [statsA, statsB] : [statsB, statsA], maxTurns, size);
     if (r.winner !== null) lengths.push(r.turns);
   }
   lengths.sort((x, y) => x - y);
-  console.log(`Games: ${games} (${((Date.now() - started) / 1000).toFixed(1)} s), at most ${maxTurns} turns each (both players' turns counted)`);
+  console.log(`Board: ${size} x ${size}. Games: ${games} (${((Date.now() - started) / 1000).toFixed(1)} s), at most ${maxTurns} turns each (both players' turns counted)`);
   console.log(`Finished: ${lengths.length}, unfinished: ${games - lengths.length}.`);
   if (lengths.length) console.log(`Game length: min ${lengths[0]}, median ${lengths[Math.floor(lengths.length / 2)]}, max ${lengths.at(-1)} turns`);
   console.log('Board at turn (troop slots filled, blocked cells):');
   for (const t of SAMPLE_TURNS) {
     const x = board[t];
-    if (x) console.log(`  ${t}: ${Math.round((x.fill / x.games) * 100)}% filled, ${(x.blocked / x.games).toFixed(1)} of ${CELL_COUNT} cells blocked (${x.games} games)`);
+    if (x) console.log(`  ${t}: ${Math.round((x.fill / x.games) * 100)}% filled, ${(x.blocked / x.games).toFixed(1)} of ${size * size} cells blocked (${x.games} games)`);
   }
   report(statsA, `A ${a.name}`);
   report(statsB, `B ${b.name}`);

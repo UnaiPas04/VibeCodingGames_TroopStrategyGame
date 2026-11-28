@@ -4,22 +4,15 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BOARD, COSTS, GOLD, PRODUCTION, RESOURCES } from '../source/src/config.js';
 import { createRng } from '../source/src/core/rng.js';
-import { applyAction, checkAction, portGoods } from '../source/src/systems/actions.js';
-import {
-  CELL_COUNT,
-  EDGE_COUNT,
-  GOLD_CELLS,
-  POINT_COUNT,
-  edgeBetween,
-  edgeEnds,
-  generateCells,
-  pointCells,
-  pointEdges,
-  pointKind,
-  quadrantOf
-} from '../source/src/systems/board.js';
+import { applyAction, checkAction, portGoods, startBuildingAt } from '../source/src/systems/actions.js';
+import { boardGeometry, generateCells, pickGoldCells } from '../source/src/systems/board.js';
 import { endTurn, newGame, placeStart, produce, rollDice } from '../source/src/systems/turn.js';
 import { P, fixedDice, road, setup } from './helpers.js';
+
+const { cellCount: CELL_COUNT, edgeCount: EDGE_COUNT, pointCount: POINT_COUNT, edgeBetween, edgeEnds, pointCells, pointEdges, pointKind, quadrantOf } =
+  boardGeometry(6);
+/** Gold cells of the 6 x 6 board, in quadrant order (no random pick on this size). */
+const GOLD_CELLS = pickGoldCells(createRng(1), 6);
 
 // Coast intersection 3 = (0,3) touches cells 2 and 3. Corner intersection 0 touches cell 0. P: see helpers.js.
 
@@ -58,12 +51,12 @@ test('edges: ends and lookup agree; 4 edges inside, 3 on the coast, 2 at a corne
   assert.equal(POINT_COUNT, 49);
 });
 
-test('setup: each player places a free castle inside the board, not next to another one; then turn 1 starts', () => {
+test('setup: each player places a free castle inside the board (or a port on the coast), not next to another one; then turn 1 starts', () => {
   const state = newGame(createRng(2), 3);
   assert.equal(state.phase, 'setup');
   assert.equal(checkAction(state, { type: 'build-road', edge: 0 }), 'error.place-start-first');
-  assert.equal(checkAction(state, { type: 'place-start', point: 3 }), 'error.start-inside', 'not on the coast');
-  assert.equal(checkAction(state, { type: 'place-start', point: 0 }), 'error.start-inside', 'not in a corner');
+  assert.equal(checkAction(state, { type: 'place-start', point: 3 }), null, 'the coast takes a port');
+  assert.deepEqual([startBuildingAt(state, 3), startBuildingAt(state, 0), startBuildingAt(state, P)], ['port', 'port', 'castle']);
   assert.equal(placeStart(state, P).building, 'castle');
   assert.equal(state.current, 1);
   assert.throws(() => placeStart(state, P), /point-taken/);
@@ -75,6 +68,17 @@ test('setup: each player places a free castle inside the board, not next to anot
   assert.deepEqual([state.phase, state.current, state.turn], ['roll', 0, 1]);
   assert.deepEqual(state.players[0].resources, { wood: 0, stone: 0, grain: 0, iron: 0, gold: 0 }, 'the start castle is free');
   assert.equal(checkAction(state, { type: 'place-start', point: 12 }), 'error.invalid-target', 'no more free castles');
+});
+
+test('setup: the first building can be a port on the coast; start buildings still share no cell', () => {
+  const state = newGame(createRng(2), 2);
+  const port = placeStart(state, 3); // (0,3): cells 2 and 3
+  assert.equal(port.building, 'port');
+  assert.equal(state.buildings[3].type, 'port');
+  assert.equal(checkAction(state, { type: 'place-start', point: 10 }), 'error.start-too-close', '(1,3) shares cells 2 and 3');
+  assert.equal(checkAction(state, { type: 'place-start', point: 4 }), 'error.start-too-close', 'a port next to it neither');
+  assert.equal(placeStart(state, P).building, 'castle');
+  assert.equal(state.phase, 'roll');
 });
 
 test('production: each building on a corner of the rolled cell collects (settlement 1, castle 2, cannon 1, port 2), and they add up', () => {
@@ -147,7 +151,7 @@ test('free play (test mode): actions cost nothing, but the board rules still app
   applyAction(state, { type: 'promote', point: P, to: 'castle' });
   assert.deepEqual(state.players[0].resources, { wood: 0, stone: 0, grain: 0, iron: 0, gold: 0 }, 'nothing was paid');
   assert.equal(checkAction(state, { type: 'build-road', edge: road(1, 2) }), 'error.road-not-connected');
-  assert.equal(checkAction(state, { type: 'exchange-gold', resource: 'wood' }), 'error.no-gold', 'gold exchange still needs gold');
+  assert.equal(checkAction(state, { type: 'bank-trade', resource: 'wood' }), 'error.cannot-pay', 'the bank trade still needs its cards');
 });
 
 test('roads: building over a connected rival road takes it, so a rival road never walls you in', () => {
@@ -216,7 +220,7 @@ test('promote: castles inside, ports on the coast, cannons anywhere', () => {
   assert.equal(checkAction(state, { type: 'promote', point: P, to: 'cannon' }), 'error.not-your-settlement', 'a castle is not promoted again');
 });
 
-test('ports trade 2 of their goods for 1 gold; gold buys any card', () => {
+test('ports trade 2 of their goods for 1 gold', () => {
   const state = setup(2, { wood: 2, stone: 2 });
   state.cells[2].resource = 'wood';
   state.cells[3].resource = 'stone';
@@ -225,8 +229,20 @@ test('ports trade 2 of their goods for 1 gold; gold buys any card', () => {
   assert.equal(checkAction(state, { type: 'port-trade', point: 3, pay: { grain: 2 } }), 'error.bad-goods');
   applyAction(state, { type: 'port-trade', point: 3, pay: { wood: 1, stone: 1 } });
   assert.equal(state.players[0].resources[GOLD], 1);
-  applyAction(state, { type: 'exchange-gold', resource: 'iron' });
-  assert.deepEqual([state.players[0].resources[GOLD], state.players[0].resources.iron], [0, 1]);
+});
+
+test('bank trade: 4 cards of one resource for 1 gold, always (no port needed); the gold then pays any missing card', () => {
+  const state = setup(2, { grain: 5, stone: 3 });
+  assert.equal(checkAction(state, { type: 'bank-trade', resource: 'stone' }), 'error.cannot-pay', '3 stone are not enough');
+  assert.equal(checkAction(state, { type: 'bank-trade', resource: 'gold' }), 'error.invalid-target');
+  const r = applyAction(state, { type: 'bank-trade', resource: 'grain' });
+  assert.deepEqual([r.paid, r.gold, r.goldUsed], [4, 1, 0]);
+  assert.deepEqual([state.players[0].resources.grain, state.players[0].resources[GOLD]], [1, 1]);
+  state.buildings[P] = { type: 'settlement', owner: 0 };
+  state.roads[road(P, 25)] = 0;
+  state.players[0].resources.wood = 1;
+  const built = applyAction(state, { type: 'build-road', edge: road(25, 26) }); // 2 wood: 1 wood + 1 gold
+  assert.equal(built.goldUsed, 1);
 });
 
 test('turns: the next player rolls; the turn counter grows', () => {

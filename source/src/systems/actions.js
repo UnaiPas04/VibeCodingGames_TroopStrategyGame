@@ -3,24 +3,11 @@
 // a result for the log. Missing resources are paid with gold, 1:1, automatically (except trades).
 // Rules: docs/trial-rules.md; costs in config.js (COSTS).
 
-import { COSTS, GOLD, MOVE, PORT_TRADE, RESOURCES, ROADS, TROOPS } from '../config.js';
-import {
-  areNeighbors,
-  cellCorners,
-  cellDistance,
-  edgeBetween,
-  edgeEnds,
-  isCell,
-  isEdge,
-  isPoint,
-  pointCells,
-  pointKind,
-  pointNeighbors,
-  pointsShareCell
-} from './board.js';
+import { BANK_TRADE, BOARD, COSTS, GOLD, MOVE, PORT_TRADE, RESOURCES, ROADS, TROOPS } from '../config.js';
 import { buildingBonus, resolveFight } from './combat.js';
 import {
   alivePlayers,
+  boardOf,
   buildingAt,
   buildingsOf,
   canPay,
@@ -44,7 +31,7 @@ import {
  *   | {type: 'move-settlement', from: number, to: number}
  *   | {type: 'promote', point: number, to: Promotion}
  *   | {type: 'port-trade', point: number, pay: Record<string, number>}
- *   | {type: 'exchange-gold', resource: string}
+ *   | {type: 'bank-trade', resource: string}
  *   | {type: 'recruit', cell: number}
  *   | {type: 'move', from: number, to: number, count: number}
  *   | {type: 'attack', from: number, target: number, defender: number, count: number}
@@ -54,7 +41,7 @@ import {
 /** @typedef {import('./state.js').GameState} GameState */
 
 /** Promotions allowed at an intersection: castles inside, ports on the coast (and corners), cannons anywhere. @returns {Promotion[]} */
-export const promotionsAt = (/** @type {number} */ point) => (pointKind(point) === 'inner' ? ['castle', 'cannon'] : ['cannon', 'port']);
+export const promotionsAt = (/** @type {GameState} */ state, /** @type {number} */ point) => (boardOf(state).pointKind(point) === 'inner' ? ['castle', 'cannon'] : ['cannon', 'port']);
 
 /**
  * Grain to move some troops some cells: troops x cells x MOVE.grainPerTroopCell, rounded up.
@@ -68,10 +55,12 @@ export function moveCost(count, cells) {
 
 /**
  * Cost of an action (the start castle is free; trades are paid with cards, not here).
+ * @param {GameState} state
  * @param {Action} action
  * @returns {Record<string, number>}
  */
-export function costOf(action) {
+export function costOf(state, action) {
+  const B = boardOf(state);
   switch (action.type) {
     case 'build-road':
       return COSTS.road;
@@ -84,7 +73,7 @@ export function costOf(action) {
     case 'recruit':
       return COSTS.recruit;
     case 'move':
-      return moveCost(action.count, isCell(action.from) && isCell(action.to) ? cellDistance(action.from, action.to) : 0);
+      return moveCost(action.count, B.isCell(action.from) && B.isCell(action.to) ? B.cellDistance(action.from, action.to) : 0);
     case 'attack':
       return COSTS.attack;
     case 'attack-building':
@@ -95,11 +84,11 @@ export function costOf(action) {
 }
 
 /** What the active player really pays: nothing in free play (test mode), otherwise costOf. */
-const priceOf = (/** @type {GameState} */ state, /** @type {Action} */ action) => (state.freePlay ? {} : costOf(action));
+const priceOf = (/** @type {GameState} */ state, /** @type {Action} */ action) => (state.freePlay ? {} : costOf(state, action));
 
 /** Resources a port can trade: those of the normal cells it touches. */
 export const portGoods = (/** @type {GameState} */ state, /** @type {number} */ point) =>
-  [...new Set(pointCells(point).map((c) => state.cells[c].resource))].filter((r) => RESOURCES.includes(/** @type {any} */ (r)));
+  [...new Set(boardOf(state).pointCells(point).map((c) => state.cells[c].resource))].filter((r) => RESOURCES.includes(/** @type {any} */ (r)));
 
 /**
  * Every way to pay a port trade with the port's goods (e.g. 2 wood, 2 stone, 1 wood + 1 stone).
@@ -128,7 +117,7 @@ export function portTradeOptions(state, point) {
  * and no rival building (a rival building blocks the way: your roads reach it, but do not go on past it).
  */
 function connectsRoad(/** @type {GameState} */ state, /** @type {number} */ player, /** @type {number} */ edge) {
-  return edgeEnds(edge).some((p) => {
+  return boardOf(state).edgeEnds(edge).some((p) => {
     const building = buildingAt(state, p);
     return building ? building.owner === player : touchesOwnRoad(state, player, p);
   });
@@ -136,7 +125,7 @@ function connectsRoad(/** @type {GameState} */ state, /** @type {number} */ play
 
 /** True if one of the player's castles stands on a corner of the cell (they can recruit there). */
 export const touchesOwnCastle = (/** @type {GameState} */ state, /** @type {number} */ player, /** @type {number} */ cell) =>
-  cellCorners(cell).some((p) => state.buildings[p]?.type === 'castle' && state.buildings[p].owner === player);
+  boardOf(state).cellCorners(cell).some((p) => state.buildings[p]?.type === 'castle' && state.buildings[p].owner === player);
 
 /**
  * Troops a move of `wanted` troops actually carries: no more than the source has or the destination fits.
@@ -151,7 +140,7 @@ export function fittingCount(state, wanted, from, to) {
 
 /** Building bonuses in a troop fight: the attacker's attack and the defender's defense, on the 4 corners of the attacked cell. */
 export function attackBonuses(/** @type {GameState} */ state, /** @type {number} */ target, /** @type {number} */ defender) {
-  const points = cellCorners(target);
+  const points = boardOf(state).cellCorners(target);
   return {
     attackerBonus: buildingBonus(state.buildings, state.current, points, 'attack'),
     defenderBonus: buildingBonus(state.buildings, defender, points, 'defense')
@@ -169,8 +158,9 @@ export function attackBonuses(/** @type {GameState} */ state, /** @type {number}
 export function buildingFight(state, target) {
   const attacker = state.current;
   const defender = state.buildings[target].owner;
-  const neighbors = pointNeighbors(target);
-  const cells = pointCells(target);
+  const B = boardOf(state);
+  const neighbors = B.pointNeighbors(target);
+  const cells = B.pointCells(target);
   const count = (/** @type {number} */ player) => cells.reduce((sum, c) => sum + troopsOf(state, c, player), 0);
   return {
     defender,
@@ -183,7 +173,34 @@ export function buildingFight(state, target) {
 
 /** True if the player can reach a rival building: one of their buildings next to it, or their troops around it. */
 function reachesBuilding(/** @type {GameState} */ state, /** @type {number} */ player, /** @type {number} */ target) {
-  return pointNeighbors(target).some((p) => buildingAt(state, p)?.owner === player) || pointCells(target).some((c) => troopsOf(state, c, player) > 0);
+  const B = boardOf(state);
+  return B.pointNeighbors(target).some((p) => buildingAt(state, p)?.owner === player) || B.pointCells(target).some((c) => troopsOf(state, c, player) > 0);
+}
+
+/**
+ * The free start building placed at an intersection: a castle inside the board, a port on the coast (or a corner).
+ * @returns {'castle' | 'port'}
+ */
+export const startBuildingAt = (/** @type {GameState} */ state, /** @type {number} */ point) =>
+  boardOf(state).pointKind(point) === 'inner' ? 'castle' : 'port';
+
+/** True if a start building at `point` would share no cell with any building. */
+function spacedStart(/** @type {GameState} */ state, /** @type {number} */ point) {
+  const B = boardOf(state);
+  return Object.keys(state.buildings).every((p) => !B.pointsShareCell(point, Number(p)));
+}
+
+/** True if the board layout forbids start buildings at the intersection (BOARD.layouts[size].noStart: the 4 x 4 center). */
+const startForbidden = (/** @type {GameState} */ state, /** @type {number} */ point) =>
+  (BOARD.layouts[state.size].noStart ?? []).some(([row, col]) => boardOf(state).pointId(row, col) === point);
+
+/** True if some free intersection for the same start building (castle or port) still keeps start buildings apart. */
+function spacedStartLeft(/** @type {GameState} */ state, /** @type {'castle' | 'port'} */ type) {
+  const B = boardOf(state);
+  for (let p = 0; p < B.pointCount; p++) {
+    if (startBuildingAt(state, p) === type && !buildingAt(state, p) && !startForbidden(state, p) && spacedStart(state, p)) return true;
+  }
+  return false;
 }
 
 /** @param {unknown} n */
@@ -196,13 +213,16 @@ const isCount = (n) => Number.isInteger(n) && /** @type {number} */ (n) >= 1;
  * @returns {string | null} null if valid, otherwise an i18n error key.
  */
 export function checkAction(state, action) {
+  const B = boardOf(state);
   if (state.phase === 'over') return 'error.game-over';
   if (action.type === 'place-start') {
-    if (state.phase !== 'setup' || !isPoint(action.point)) return 'error.invalid-target';
+    if (state.phase !== 'setup' || !B.isPoint(action.point)) return 'error.invalid-target';
     if (buildingAt(state, action.point)) return 'error.point-taken';
-    if (pointKind(action.point) !== 'inner') return 'error.start-inside';
-    // Start castles share no cell (no neighbors, no diagonals): nobody recruits next to a rival's start castle.
-    if (Object.keys(state.buildings).some((p) => pointsShareCell(action.point, Number(p)))) return 'error.start-too-close';
+    if (startForbidden(state, action.point)) return 'error.start-center';
+    // Start buildings (a castle inside, a port on the coast) share no cell (no neighbors, no diagonals): nobody
+    // recruits next to a rival's start castle. On small boards the spaced places inside can run out: then any free
+    // inner intersection will do (and the same for the coast).
+    if (!spacedStart(state, action.point) && spacedStartLeft(state, startBuildingAt(state, action.point))) return 'error.start-too-close';
     return null;
   }
   if (state.phase === 'setup') return 'error.place-start-first';
@@ -213,33 +233,33 @@ export function checkAction(state, action) {
 
   switch (action.type) {
     case 'build-road':
-      if (!isEdge(action.edge)) return 'error.invalid-target';
+      if (!B.isEdge(action.edge)) return 'error.invalid-target';
       if (roadAt(state, action.edge) === me || (!ROADS.overRival && roadAt(state, action.edge) !== undefined)) return 'error.road-taken';
       if (!connectsRoad(state, me, action.edge)) return 'error.road-not-connected';
       return affordable();
     case 'build-settlement':
-      if (!isPoint(action.point)) return 'error.invalid-target';
+      if (!B.isPoint(action.point)) return 'error.invalid-target';
       if (buildingAt(state, action.point)) return 'error.point-taken';
       if (!touchesOwnRoad(state, me, action.point)) return 'error.need-road';
       return affordable();
     case 'move-settlement': {
-      if (!isPoint(action.from) || !isPoint(action.to)) return 'error.invalid-target';
+      if (!B.isPoint(action.from) || !B.isPoint(action.to)) return 'error.invalid-target';
       const b = buildingAt(state, action.from);
       if (!b || b.type !== 'settlement' || b.owner !== me) return 'error.not-your-settlement';
-      if (!pointNeighbors(action.from).includes(action.to)) return 'error.not-neighbor';
-      if (roadAt(state, /** @type {number} */ (edgeBetween(action.from, action.to))) === undefined) return 'error.need-road-there';
+      if (!B.pointNeighbors(action.from).includes(action.to)) return 'error.not-neighbor';
+      if (roadAt(state, /** @type {number} */ (B.edgeBetween(action.from, action.to))) === undefined) return 'error.need-road-there';
       if (buildingAt(state, action.to)) return 'error.point-taken';
       return affordable();
     }
     case 'promote': {
-      if (!isPoint(action.point)) return 'error.invalid-target';
+      if (!B.isPoint(action.point)) return 'error.invalid-target';
       const b = buildingAt(state, action.point);
       if (!b || b.type !== 'settlement' || b.owner !== me) return 'error.not-your-settlement';
-      if (!promotionsAt(action.point).includes(action.to)) return 'error.bad-promotion';
+      if (!promotionsAt(state, action.point).includes(action.to)) return 'error.bad-promotion';
       return affordable();
     }
     case 'port-trade': {
-      if (!isPoint(action.point)) return 'error.invalid-target';
+      if (!B.isPoint(action.point)) return 'error.invalid-target';
       const b = buildingAt(state, action.point);
       if (!b || b.type !== 'port' || b.owner !== me) return 'error.not-your-port';
       const goods = portGoods(state, action.point);
@@ -249,17 +269,17 @@ export function checkAction(state, action) {
       if (!valid || total !== PORT_TRADE.give) return 'error.bad-goods';
       return canPay(purse, action.pay) ? null : 'error.cannot-pay';
     }
-    case 'exchange-gold':
+    case 'bank-trade': // BANK_TRADE.give cards of one resource for gold, paid with those cards (never with gold)
       if (!RESOURCES.includes(/** @type {any} */ (action.resource))) return 'error.invalid-target';
-      return purse[GOLD] >= 1 ? null : 'error.no-gold';
+      return purse[action.resource] >= BANK_TRADE.give ? null : 'error.cannot-pay';
     case 'recruit':
-      if (!isCell(action.cell)) return 'error.invalid-target';
+      if (!B.isCell(action.cell)) return 'error.invalid-target';
       if (!touchesOwnCastle(state, me, action.cell)) return 'error.no-castle';
       if (freeSlots(state, action.cell) < 1) return 'error.cell-full';
       return affordable();
     case 'move': {
-      if (!isCell(action.from) || !isCell(action.to) || action.from === action.to) return 'error.invalid-target';
-      if (cellDistance(action.from, action.to) > MOVE.maxCells) return 'error.too-far';
+      if (!B.isCell(action.from) || !B.isCell(action.to) || action.from === action.to) return 'error.invalid-target';
+      if (B.cellDistance(action.from, action.to) > MOVE.maxCells) return 'error.too-far';
       if (!isCount(action.count)) return 'error.bad-count';
       if (troopsOf(state, action.from, me) < action.count) return 'error.not-enough-troops';
       if (!cellTouchesOwnBuilding(state, me, action.to)) return 'error.move-needs-building';
@@ -268,9 +288,9 @@ export function checkAction(state, action) {
     }
     case 'attack': {
       const { from, target, defender, count } = action;
-      if (!isCell(from) || !isCell(target)) return 'error.invalid-target';
+      if (!B.isCell(from) || !B.isCell(target)) return 'error.invalid-target';
       const inside = from === target;
-      if (!inside && !areNeighbors(from, target)) return 'error.not-neighbor';
+      if (!inside && !B.areNeighbors(from, target)) return 'error.not-neighbor';
       if (!Number.isInteger(defender) || defender === me || !state.players[defender] || troopsOf(state, target, defender) < 1) {
         return 'error.no-defender';
       }
@@ -279,7 +299,7 @@ export function checkAction(state, action) {
       return affordable();
     }
     case 'attack-building': {
-      if (!isPoint(action.target)) return 'error.invalid-target';
+      if (!B.isPoint(action.target)) return 'error.invalid-target';
       const target = buildingAt(state, action.target);
       if (!target || target.owner === me) return 'error.no-rival-building';
       if (!reachesBuilding(state, me, action.target)) return 'error.building-out-of-reach';
@@ -299,11 +319,12 @@ export function checkAction(state, action) {
  * @returns {Record<string, any>} What happened, for the log and sounds. Always has `type`, `player`, `goldUsed` and `eliminated`.
  */
 export function applyAction(state, action, rng) {
+  const B = boardOf(state);
   const error = checkAction(state, action);
   if (error) throw new Error(`Invalid action ${JSON.stringify(action)}: ${error}`);
   const me = state.current;
   const purse = state.players[me].resources;
-  const trade = action.type === 'port-trade' || action.type === 'exchange-gold';
+  const trade = action.type === 'port-trade' || action.type === 'bank-trade';
   const goldUsed = trade ? 0 : payWithGold(purse, priceOf(state, action));
   const dice = () => {
     if (!rng) throw new Error(`${action.type} needs dice`);
@@ -314,8 +335,8 @@ export function applyAction(state, action, rng) {
   let result = {};
   switch (action.type) {
     case 'place-start':
-      state.buildings[action.point] = { type: 'castle', owner: me };
-      result = { point: action.point, building: 'castle' };
+      state.buildings[action.point] = { type: startBuildingAt(state, action.point), owner: me };
+      result = { point: action.point, building: state.buildings[action.point].type };
       break;
     case 'build-road': {
       const previousOwner = state.roads[action.edge]; // a rival's, when building over their road
@@ -328,7 +349,7 @@ export function applyAction(state, action, rng) {
       result = { point: action.point };
       break;
     case 'move-settlement': {
-      const edge = /** @type {number} */ (edgeBetween(action.from, action.to));
+      const edge = /** @type {number} */ (B.edgeBetween(action.from, action.to));
       const previousRoadOwner = state.roads[edge];
       state.buildings[action.to] = state.buildings[action.from];
       delete state.buildings[action.from];
@@ -345,10 +366,10 @@ export function applyAction(state, action, rng) {
       purse[GOLD] += PORT_TRADE.gold;
       result = { point: action.point, paid: action.pay, gold: PORT_TRADE.gold };
       break;
-    case 'exchange-gold':
-      purse[GOLD] -= 1;
-      purse[action.resource] += 1;
-      result = { resource: action.resource };
+    case 'bank-trade':
+      purse[action.resource] -= BANK_TRADE.give;
+      purse[GOLD] += BANK_TRADE.gold;
+      result = { resource: action.resource, paid: BANK_TRADE.give, gold: BANK_TRADE.gold };
       break;
     case 'recruit': {
       const count = Math.min(TROOPS.recruitBatch, freeSlots(state, action.cell));
@@ -359,7 +380,7 @@ export function applyAction(state, action, rng) {
     case 'move':
       state.cells[action.from].troops[me] -= action.count;
       state.cells[action.to].troops[me] += action.count;
-      result = { from: action.from, to: action.to, count: action.count, cells: cellDistance(action.from, action.to) };
+      result = { from: action.from, to: action.to, count: action.count, cells: B.cellDistance(action.from, action.to) };
       break;
     case 'attack':
       result = troopFight(state, action, dice());
@@ -439,7 +460,7 @@ function buildingAttack(state, { target }, rng) {
   });
   const loser = outcome.attackerWins ? f.defender : state.current;
   let troopsLost = 0;
-  for (const c of pointCells(target)) {
+  for (const c of boardOf(state).pointCells(target)) {
     const lost = Math.min(TROOPS.siegeLoss, state.cells[c].troops[loser]);
     state.cells[c].troops[loser] -= lost;
     troopsLost += lost;

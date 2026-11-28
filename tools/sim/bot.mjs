@@ -5,10 +5,9 @@
 
 import { PRODUCTION, TROOPS } from '../../source/src/config.js';
 import { applyAction, attackBonuses, buildingFight, checkAction } from '../../source/src/systems/actions.js';
-import { CELL_COUNT, EDGE_COUNT, POINT_COUNT, edgeEnds, pointCells } from '../../source/src/systems/board.js';
 import { winChance } from '../../source/src/systems/combat.js';
 import { cellChoices, moveTo, pointChoices, settlementDestinations } from '../../source/src/systems/choices.js';
-import { blockerOf, buildingsOf, roadsOf, troopsOf, troopsOnBoard } from '../../source/src/systems/state.js';
+import { blockerOf, boardOf, buildingsOf, roadsOf, troopsOf, troopsOnBoard } from '../../source/src/systems/state.js';
 
 /** @typedef {import('../../source/src/systems/state.js').GameState} GameState */
 /** @typedef {import('../../source/src/systems/actions.js').Action} Action */
@@ -57,7 +56,7 @@ export function cloneState(s) {
 /** Expected cards per roll that a building of `type` at `point` of `player` collects (blocked cells pay nothing). */
 function pointYield(/** @type {GameState} */ s, /** @type {number} */ point, /** @type {string} */ type, /** @type {number} */ player) {
   let y = 0;
-  for (const c of pointCells(point)) {
+  for (const c of boardOf(s).pointCells(point)) {
     const blocker = blockerOf(s, c);
     if (blocker !== null && blocker !== player) continue;
     y += (PRODUCTION[/** @type {keyof typeof PRODUCTION} */ (type)] * WAYS(s.cells[c].number)) / USEFUL_WAYS;
@@ -80,12 +79,12 @@ function value(s, p, st) {
   for (const n of Object.values(s.players[p].resources)) v += st.card * n;
   const roads = roadsOf(s, p);
   v += st.road * roads.length;
-  const sites = new Set(roads.flatMap((e) => edgeEnds(e)).filter((pt) => !s.buildings[pt]));
+  const sites = new Set(roads.flatMap((e) => boardOf(s).edgeEnds(e)).filter((pt) => !s.buildings[pt]));
   for (const pt of sites) v += st.site * st.production * pointYield(s, pt, 'settlement', p);
   v += st.troop * troopsOnBoard(s, p);
   // Troops around buildings: they defend yours and help to attack the rivals'.
   for (const [point, b] of Object.entries(s.buildings)) {
-    for (const c of pointCells(Number(point))) {
+    for (const c of boardOf(s).pointCells(Number(point))) {
       const mine = troopsOf(s, c, p);
       const other = b.owner === p ? Math.max(...s.cells[c].troops.filter((_, q) => q !== p)) : troopsOf(s, c, b.owner);
       if (mine > other) v += st.support;
@@ -110,9 +109,9 @@ const START_WEIGHT = { wood: 2, stone: 1.5, grain: 1, iron: 0.8, gold: 1.2 };
 export function bestStart(/** @type {GameState} */ s) {
   let best = -1;
   let bestYield = -1;
-  for (let p = 0; p < POINT_COUNT; p++) {
+  for (let p = 0; p < boardOf(s).pointCount; p++) {
     if (checkAction(s, { type: 'place-start', point: p })) continue;
-    const y = pointCells(p).reduce((sum, c) => sum + WAYS(s.cells[c].number) * START_WEIGHT[/** @type {keyof typeof START_WEIGHT} */ (s.cells[c].resource)], 0);
+    const y = boardOf(s).pointCells(p).reduce((sum, c) => sum + WAYS(s.cells[c].number) * START_WEIGHT[/** @type {keyof typeof START_WEIGHT} */ (s.cells[c].resource)], 0);
     if (y > bestYield) {
       bestYield = y;
       best = p;
@@ -126,22 +125,22 @@ function candidates(s) {
   /** @type {Action[]} */
   const out = [];
   const me = s.current;
-  for (let e = 0; e < EDGE_COUNT; e++) {
+  for (let e = 0; e < boardOf(s).edgeCount; e++) {
     const a = /** @type {const} */ ({ type: 'build-road', edge: e });
     if (!checkAction(s, a)) out.push(a);
   }
-  for (let p = 0; p < POINT_COUNT; p++) {
+  for (let p = 0; p < boardOf(s).pointCount; p++) {
     for (const c of pointChoices(s, p)) {
       if (c.kind === 'action') out.push(c.action);
       else if (c.kind === 'move-settlement') for (const to of settlementDestinations(s, p)) out.push({ type: 'move-settlement', from: p, to });
       else if (c.kind === 'attack-building') out.push({ type: 'attack-building', target: c.target });
     }
   }
-  for (let cell = 0; cell < CELL_COUNT; cell++) {
+  for (let cell = 0; cell < boardOf(s).cellCount; cell++) {
     for (const c of cellChoices(s, null, cell)) if (c.kind === 'action') out.push(c.action);
     const mine = troopsOf(s, cell, me);
     if (mine === 0) continue;
-    for (let to = 0; to < CELL_COUNT; to++) {
+    for (let to = 0; to < boardOf(s).cellCount; to++) {
       for (const c of cellChoices(s, cell, to, mine)) {
         if (c.kind === 'attack') for (const defender of c.enemies) out.push({ type: 'attack', from: cell, target: to, defender, count: mine });
       }

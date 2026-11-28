@@ -1,10 +1,10 @@
-// Side panel (HTML): active player, dice, resources, help or cell details, players and log.
+// Side panel (HTML): active player, end of turn, free play, cell details, players and log.
+// The cards and the dice are under the board (ui/hand.js).
 // Plays happen on the board (clicks and the popup menu); the panel only shows state and ends the turn.
 // The players list shows what each one has built and their troops.
 
-import { BOARD_VIEW, GOLD, PLAYERS, RESOURCES } from '../config.js';
-import { cellCorners } from '../systems/board.js';
-import { blockerOf, buildingsOf, roadsOf, troopsOnBoard } from '../systems/state.js';
+import { GOLD, PLAYERS, RESOURCES } from '../config.js';
+import { blockerOf, boardOf, buildingsOf, roadsOf, troopsOnBoard } from '../systems/state.js';
 
 /** i18n keys of the player names, by player index (same order as PLAYERS.colors). */
 const PLAYER_KEYS = ['player.red', 'player.blue', 'player.green', 'player.yellow'];
@@ -75,22 +75,9 @@ export function formatMessage(t, { key, params = {} }) {
 export function renderPanel(root, model, t) {
   const { state } = model;
   const me = state.current;
-  const purse = state.players[me].resources;
-  const acting = state.phase === 'actions';
   const setup = state.phase === 'setup';
-
-  const dice = state.dice ? `${state.dice[0]} + ${state.dice[1]} = <b>${state.dice[0] + state.dice[1]}</b>` : '–';
-  const primary = state.phase === 'roll' ? ['roll', 'action.roll'] : ['end-turn', 'action.end-turn'];
-  const primaryButton = setup ? '' : `<button class="primary" data-action="${primary[0]}">${esc(t(primary[1]))}</button>`;
-
-  const resources = [...RESOURCES, GOLD]
-    .map((r) => `<span class="res" style="--res:${BOARD_VIEW.colors[/** @type {keyof typeof BOARD_VIEW.colors} */ (r)]}">${esc(resourceName(t, r))} <b>${purse[r]}</b></span>`)
-    .join('');
-
-  const exchange = RESOURCES.map(
-    (r) =>
-      `<button class="small" data-action="exchange" data-resource="${r}" ${acting && purse[GOLD] > 0 ? '' : 'disabled'}>${esc(resourceName(t, r))}</button>`
-  ).join('');
+  // The dice are rolled by clicking them under the board; the panel only ends the turn.
+  const endTurn = state.phase === 'actions' ? `<button class="primary" data-action="end-turn">${esc(t('action.end-turn'))}</button>` : '';
 
   const players = state.players
     .map((p) => {
@@ -117,10 +104,9 @@ export function renderPanel(root, model, t) {
     .map((m) => `<li>${esc(formatMessage(t, m))}</li>`)
     .join('');
 
-  const help = setup ? t('help.setup') : t('help.play');
   const context = [
     model.message ? `<p class="message">${esc(formatMessage(t, model.message))}</p>` : '',
-    model.infoCell !== null ? cellInfo(state, model.infoCell, t) : `<p class="muted">${esc(help)}</p>`
+    model.infoCell !== null ? cellInfo(state, model.infoCell, t) : ''
   ].join('');
 
   root.innerHTML = `
@@ -128,12 +114,9 @@ export function renderPanel(root, model, t) {
       <span class="chip"></span><b>${esc(playerName(t, me))}</b>
       <span class="muted">${esc(setup ? t('panel.setup') : t('panel.turn', { turn: state.turn }))}</span>
     </header>
-    <div class="row"><span class="muted">${esc(t('panel.dice'))}</span> <span class="dice">${dice}</span></div>
-    ${primaryButton}
-    <section><h3>${esc(t('panel.resources'))}</h3><div class="resources">${resources}</div>
-      <div class="exchange"><span class="muted">${esc(t('panel.exchange'))}</span>${exchange}</div>
-      <label class="free-play" title="${esc(t('panel.free-play-help'))}"><input type="checkbox" data-action="free-play" ${state.freePlay ? 'checked' : ''}> ${esc(t('panel.free-play'))}</label></section>
-    <section class="context">${context}</section>
+    ${endTurn}
+    <section><label class="free-play" title="${esc(t('panel.free-play-help'))}"><input type="checkbox" data-action="free-play" ${state.freePlay ? 'checked' : ''}> ${esc(t('panel.free-play'))}</label></section>
+    ${context ? `<section class="context">${context}</section>` : ''}
     <section><h3>${esc(t('panel.players'))}</h3><ul class="players">${players}</ul></section>
     <section><h3>${esc(t('panel.log'))}</h3><ul class="log">${log}</ul></section>`;
 }
@@ -141,7 +124,7 @@ export function renderPanel(root, model, t) {
 /** Resource, number, the buildings that collect from a cell, its troops and whether it is blocked. @param {import('../systems/state.js').GameState} state @param {number} id @param {Translate} t */
 function cellInfo(state, id, t) {
   const cell = state.cells[id];
-  const producers = cellCorners(id)
+  const producers = boardOf(state).cellCorners(id)
     .map((p) => state.buildings[p])
     .filter(Boolean)
     .map((b) => `<span class="chip-text" style="--player:${PLAYERS.colors[b.owner]}">${esc(t(BUILDING_KEYS[b.type]))}</span>`)

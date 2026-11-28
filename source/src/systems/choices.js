@@ -3,9 +3,8 @@
 // intersection circle to place your start building, build, promote, trade, move a settlement or attack a
 // rival building; one of your cells to pick troops, then where they go or whom they fight.
 
-import { CELL_COUNT, EDGE_COUNT, POINT_COUNT, pointNeighbors } from './board.js';
+import { boardOf, playersIn, troopsOf } from './state.js';
 import { checkAction, fittingCount, portTradeOptions, promotionsAt } from './actions.js';
-import { playersIn, troopsOf } from './state.js';
 
 /**
  * @typedef {{kind: 'action', action: import('./actions.js').Action}
@@ -74,7 +73,7 @@ export function sourceTargets(state, source, count) {
   const moves = [];
   /** @type {number[]} */
   const attacks = [];
-  for (let cell = 0; cell < CELL_COUNT; cell++) {
+  for (let cell = 0; cell < boardOf(state).cellCount; cell++) {
     for (const c of cellChoices(state, source, cell, count)) {
       if (c.kind === 'attack') attacks.push(cell);
       else if (c.kind === 'action' && c.action.type === 'move') moves.push(cell);
@@ -101,7 +100,7 @@ export function pointChoices(state, point) {
   /** @type {import('./actions.js').Action[]} */
   const actions = [
     { type: 'build-settlement', point },
-    ...promotionsAt(point).map((to) => /** @type {const} */ ({ type: 'promote', point, to })),
+    ...promotionsAt(state, point).map((to) => /** @type {const} */ ({ type: 'promote', point, to })),
     ...portTradeOptions(state, point).map((pay) => /** @type {const} */ ({ type: 'port-trade', point, pay }))
   ];
   for (const action of actions) if (!checkAction(state, action)) choices.push({ kind: 'action', action });
@@ -112,14 +111,14 @@ export function pointChoices(state, point) {
 
 /** Free intersections where the settlement at `from` can move now (along a road). */
 export function settlementDestinations(/** @type {GameState} */ state, /** @type {number} */ from) {
-  return pointNeighbors(from).filter((to) => !checkAction(state, { type: 'move-settlement', from, to }));
+  return boardOf(state).pointNeighbors(from).filter((to) => !checkAction(state, { type: 'move-settlement', from, to }));
 }
 
 /** Intersections with something to do (drawn as circles on the board). */
 export function activePoints(/** @type {GameState} */ state) {
   /** @type {number[]} */
   const out = [];
-  for (let p = 0; p < POINT_COUNT; p++) if (pointChoices(state, p).length) out.push(p);
+  for (let p = 0; p < boardOf(state).pointCount; p++) if (pointChoices(state, p).length) out.push(p);
   return out;
 }
 
@@ -128,6 +127,6 @@ export function roadSlots(/** @type {GameState} */ state) {
   /** @type {number[]} */
   const out = [];
   if (state.phase !== 'actions') return out;
-  for (let e = 0; e < EDGE_COUNT; e++) if (!checkAction(state, { type: 'build-road', edge: e })) out.push(e);
+  for (let e = 0; e < boardOf(state).edgeCount; e++) if (!checkAction(state, { type: 'build-road', edge: e })) out.push(e);
   return out;
 }
