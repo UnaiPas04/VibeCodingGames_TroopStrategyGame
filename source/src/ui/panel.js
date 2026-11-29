@@ -1,5 +1,5 @@
-// Side panel (HTML): active player, end of turn, free play, cell details, players and log.
-// The cards and the dice are under the board (ui/hand.js).
+// Side panel (HTML): active player, free play, cell details, players and log.
+// The cards, the dice and the end of turn are under the board (ui/hand.js).
 // Plays happen on the board (clicks and the popup menu); the panel only shows state and ends the turn.
 // The players list shows what each one has built and their troops.
 
@@ -76,8 +76,6 @@ export function renderPanel(root, model, t) {
   const { state } = model;
   const me = state.current;
   const setup = state.phase === 'setup';
-  // The dice are rolled by clicking them under the board; the panel only ends the turn.
-  const endTurn = state.phase === 'actions' ? `<button class="primary" data-action="end-turn">${esc(t('action.end-turn'))}</button>` : '';
 
   const players = state.players
     .map((p) => {
@@ -94,7 +92,7 @@ export function renderPanel(root, model, t) {
         cards,
         gold: p.resources[GOLD]
       });
-      return `<li style="--player:${PLAYERS.colors[p.id]}" class="${p.id === me ? 'active' : ''} ${p.eliminated ? 'out' : ''}"><b>${esc(playerName(t, p.id))}</b> <small>${esc(p.eliminated ? t('panel.out') : status)}</small></li>`;
+      return `<li data-player="${p.id}" style="--player:${PLAYERS.colors[p.id]}" class="${p.id === me ? 'active' : ''} ${p.eliminated ? 'out' : ''}"><b>${esc(playerName(t, p.id))}</b> <small>${esc(p.eliminated ? t('panel.out') : status)}</small></li>`;
     })
     .join('');
 
@@ -114,7 +112,6 @@ export function renderPanel(root, model, t) {
       <span class="chip"></span><b>${esc(playerName(t, me))}</b>
       <span class="muted">${esc(setup ? t('panel.setup') : t('panel.turn', { turn: state.turn }))}</span>
     </header>
-    ${endTurn}
     <section><label class="free-play" title="${esc(t('panel.free-play-help'))}"><input type="checkbox" data-action="free-play" ${state.freePlay ? 'checked' : ''}> ${esc(t('panel.free-play'))}</label></section>
     ${context ? `<section class="context">${context}</section>` : ''}
     <section><h3>${esc(t('panel.players'))}</h3><ul class="players">${players}</ul></section>

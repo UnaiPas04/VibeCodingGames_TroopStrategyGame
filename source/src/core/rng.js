@@ -35,4 +35,25 @@ export function createRng(seed = Date.now()) {
   };
 }
 
+/**
+ * An unpredictable 32-bit seed from the browser's (or Node's) crypto random source.
+ * Use it where knowing one stream must not reveal another (the board must not reveal the dice).
+ */
+export function randomSeed() {
+  return globalThis.crypto.getRandomValues(new Uint32Array(1))[0];
+}
+
+/**
+ * A second seed derived from a seed, for an independent stream that stays reproducible (?seed=N for tests).
+ * Mixes the bits (murmur3 finalizer) so nearby seeds give unrelated streams.
+ * @param {number} seed
+ * @param {number} salt Different salts give different streams.
+ */
+export function deriveSeed(seed, salt) {
+  let h = (seed ^ Math.imul(salt, 0x9e3779b9)) >>> 0;
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  return (h ^ (h >>> 16)) >>> 0;
+}
+
 /** @typedef {ReturnType<typeof createRng>} Rng */

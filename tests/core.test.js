@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { circleRectOverlap, circlesOverlap, clamp, rectsOverlap } from '../source/src/core/math.js';
-import { createRng } from '../source/src/core/rng.js';
+import { createRng, deriveSeed, randomSeed } from '../source/src/core/rng.js';
 import { createEvents } from '../source/src/core/events.js';
 
 test('clamp keeps values in range', () => {
@@ -46,4 +46,14 @@ test('events: on, emit, unsubscribe', () => {
   off();
   events.emit('hit', 5);
   assert.equal(got, 2);
+});
+
+// The board and the dice use separate streams, so seeing the board says nothing about the dice.
+test('rng: a derived seed starts a different, reproducible stream; random seeds differ', () => {
+  const rolls = (/** @type {number} */ s) => Array.from({ length: 20 }, ((rng) => () => rng.int(1, 6))(createRng(s)));
+  assert.notDeepEqual(rolls(deriveSeed(42, 1)), rolls(42), 'not the board stream');
+  assert.deepEqual(rolls(deriveSeed(42, 1)), rolls(deriveSeed(42, 1)), 'reproducible with ?seed');
+  assert.notEqual(deriveSeed(42, 1), deriveSeed(43, 1), 'nearby seeds give unrelated streams');
+  const seeds = new Set(Array.from({ length: 8 }, randomSeed));
+  assert.ok(seeds.size > 1 && [...seeds].every((n) => Number.isInteger(n) && n >= 0 && n < 2 ** 32));
 });

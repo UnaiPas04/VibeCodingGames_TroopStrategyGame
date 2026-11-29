@@ -1,21 +1,33 @@
 // Hot-seat match: every player takes turns on the same screen.
-// Plays need as few clicks as possible. Setup: each player clicks a free intersection to place their
-// start building (a castle inside the board, a port on the coast). Then, each turn the dice roll automatically and:
-// - a road slot (middle of a cell side) builds a road; a circle builds a settlement (one click);
-// - the ring around a building opens a menu: promote (castle, cannon or port), trade, move a settlement;
+// Plays need few clicks, and every click that spends cards shows its price first (circles, one per card).
+// Setup: each player clicks a free intersection to place their start building (a castle inside, a port on the
+// coast). Then, each turn the player clicks the dice and:
+// - a road slot (middle of a cell side) or a circle (intersection next to your road) opens "build road" /
+//   "build settlement" with its price; a click outside cancels;
+// - the ring around a building opens its menu: promote (castle, cannon or port), trade, move a settlement;
 //   a rival building in reach opens the building attack form;
-// - a cell next to your castle recruits (one click); one of your cells selects its troops (change the
-//   number with − + or the mouse wheel; its menu recruits or attacks rivals inside), then a highlighted
-//   cell shows the move price (Accept, or click it again) and a red cell opens the attack form. Click the
-//   selected cell again to cancel.
+// - a cell opens the same menu every time: recruit 1 troop (next to your castle: white rings show how many you
+//   can buy in each cell; the menu stays open to click again), move troops, attack. Moving: change the number
+//   with − + or the mouse wheel, click a highlighted cell, then Accept (or click it again). Attacking: click a
+//   red cell to open the attack form. Click the selected cell again to cancel.
 // The rules live in systems/ (pure); this scene wires input, log, sounds and drawing.
 
 import { AUTO_ROLL, BOARD, BOARD_VIEW, DICE, GOLD, LOG_LINES, VIEW } from '../config.js';
-import { applyAction, attackBonuses, buildingFight, checkAction, costOf, startBuildingAt } from '../systems/actions.js';
-import { activePoints, cellChoices, moveTo, pointChoices, roadSlots, settlementDestinations, sourceTargets } from '../systems/choices.js';
+import { applyAction, attackBonuses, buildingFight, checkAction, startBuildingAt } from '../systems/actions.js';
+import {
+  activePoints,
+  cellChoices,
+  cellMenu,
+  moveTo,
+  pointChoices,
+  recruitSpots,
+  roadSlots,
+  settlementDestinations,
+  sourceTargets
+} from '../systems/choices.js';
 import { boardOf, troopsOf } from '../systems/state.js';
 import { endTurn, newGame, placeStart, rollDice } from '../systems/turn.js';
-import { costText, formatMessage, renderPanel } from '../ui/panel.js';
+import { formatMessage, renderPanel } from '../ui/panel.js';
 import { createDiceRoll } from '../ui/dice-roll.js';
 import { centerOf, flyTokens } from '../ui/fx.js';
 import { createHand } from '../ui/hand.js';
@@ -27,8 +39,11 @@ import { drawBoard } from './board-view.js';
 /** @typedef {import('../systems/choices.js').Choice} Choice */
 /** @typedef {import('../systems/actions.js').Action} Action */
 
-/** Choices a single click plays without a menu (cheap and common). */
-const DIRECT = ['place-start', 'build-settlement', 'recruit'];
+/** Choices a single click plays without a menu: only the free start building. Everything else shows its price first. */
+const DIRECT = ['place-start'];
+
+/** Builds previewed under the pointer (a faded building or road and a price hint). */
+const PREVIEW = ['place-start', 'build-settlement', 'build-road'];
 
 /** @param {import('../main.js').Game} game */
 export function createPlayScene(game) {
@@ -39,7 +54,7 @@ export function createPlayScene(game) {
   const handBar = /** @type {HTMLElement} */ (document.getElementById('hand-bar'));
   const bankEl = /** @type {HTMLElement} */ (bankBar.querySelector('[data-bank]'));
   const hand = createHand(handBar, game.t);
-  // The faces shown while the dice roll are only for show: Math.random keeps the seeded game rng (game.rng),
+  // The faces shown while the dice roll are only for show: Math.random keeps the seeded dice rng (game.diceRng),
   // which decides the real roll, the same with or without the animation.
   const diceRoll = createDiceRoll({ seconds: DICE.rollSeconds, faceEvery: DICE.faceEvery, randomFace: () => 1 + Math.floor(Math.random() * 6) });
   /** @type {import('../systems/state.js').GameState} */
@@ -54,12 +69,14 @@ export function createPlayScene(game) {
     moves: /** @type {number[]} */ ([]),
     attacks: /** @type {number[]} */ ([]),
     points: /** @type {number[]} */ ([]),
-    roads: /** @type {number[]} */ ([])
+    roads: /** @type {number[]} */ ([]),
+    recruits: /** @type {{cell: number, count: number}[]} */ ([])
   });
 
   const ctl = {
     /** Selected cell with your troops. @type {number | null} */ source: null,
     /** Troops picked to move from the selected cell. */ count: 1,
+    /** What the selected troops do: move or attack (only those targets light up). @type {'move' | 'attack'} */ mode: 'move',
     /** Settlement being moved. @type {number | null} */ sourcePoint: null,
     /** @type {import('../ui/popup.js').PopupModel | null} */ popup: null,
     /** Game position the popup points at. */ popupAt: { x: 0, y: 0 },
@@ -86,13 +103,17 @@ export function createPlayScene(game) {
     if (ctl.log.length > LOG_LINES) ctl.log.splice(0, ctl.log.length - LOG_LINES);
   }
 
-  /** Position inside #ui (CSS pixels) of a point in game units, moved by `offset` CSS pixels. */
+  /**
+   * Position inside #ui (design CSS pixels, before the stage scale) of a point in game units, moved by `offset`.
+   * Screen rectangles are scaled by the stage, so they are divided by its scale.
+   */
   function toUi(/** @type {{x: number, y: number}} */ g, offset = { x: 0, y: 0 }) {
+    const s = game.stage.scale;
     const canvas = game.view.canvas.getBoundingClientRect();
     const ui = /** @type {HTMLElement} */ (popupRoot.parentElement).getBoundingClientRect();
     return {
-      left: canvas.left - ui.left + (g.x / VIEW.width) * canvas.width + offset.x,
-      top: canvas.top - ui.top + (g.y / VIEW.height) * canvas.height + offset.y
+      left: (canvas.left - ui.left + (g.x / VIEW.width) * canvas.width) / s + offset.x,
+      top: (canvas.top - ui.top + (g.y / VIEW.height) * canvas.height) / s + offset.y
     };
   }
 
@@ -108,25 +129,40 @@ export function createPlayScene(game) {
       purse: state.players[state.current].resources,
       canTrade: state.phase === 'actions',
       dice: diceRoll.rolling ? 'rolling' : state.phase === 'roll' ? 'ready' : 'idle',
-      faces: diceRoll.rolling ? diceRoll.faces : state.dice
+      faces: diceRoll.rolling ? diceRoll.faces : state.dice,
+      canEndTurn: state.phase === 'actions'
     });
   }
 
   /** Bank trade: the paid cards fly from the hand to the bank, then the gold flies back. @param {Record<string, any>} r */
   function showBankTrade(r) {
     const bank = centerOf(bankEl);
-    const arrived = flyTokens({ from: centerOf(hand.card(r.resource)), to: bank, color: BOARD_VIEW.colors[/** @type {keyof typeof BOARD_VIEW.colors} */ (r.resource)], count: r.paid });
-    flyTokens({ from: bank, to: centerOf(hand.card(GOLD)), color: BOARD_VIEW.colors.gold, count: r.gold, delay: arrived });
+    const arrived = flyTokens({ from: cardsOf(r.player, r.resource), to: bank, color: BOARD_VIEW.colors[/** @type {keyof typeof BOARD_VIEW.colors} */ (r.resource)], count: r.paid, scale: game.stage.scale });
+    flyTokens({ from: bank, to: cardsOf(r.player, GOLD), color: BOARD_VIEW.colors.gold, count: r.gold, delay: arrived, scale: game.stage.scale });
   }
 
-  /** Production: the cards the active player gets fly from each cell to their hand (blocked cells pay nothing, so nothing flies). */
+  /**
+   * Where a player's cards of one resource are on screen (flying tokens leave or land there): the active player's
+   * card under the board, or a rival's name in the players list.
+   * @param {number} player
+   * @param {string} resource
+   */
+  function cardsOf(player, resource) {
+    if (player === state.current) return centerOf(hand.card(resource));
+    const row = panelRoot.querySelector(`[data-player="${player}"] b`);
+    if (!row) throw new Error(`No players list row for player ${player}`);
+    return centerOf(row);
+  }
+
+  /**
+   * Production: the cards fly from each cell to their owner (the active player's hand, or a rival's name in the
+   * players list). Blocked cells pay nothing, so nothing flies from them.
+   */
   function showGains(/** @type {{cell: number, player: number, resource: string, amount: number}[]} */ gains) {
-    gains
-      .filter((g) => g.player === state.current)
-      .forEach((g, i) => {
-        const color = BOARD_VIEW.colors[/** @type {keyof typeof BOARD_VIEW.colors} */ (g.resource)];
-        flyTokens({ from: toClient(layout().cellCenter(g.cell)), to: centerOf(hand.card(g.resource)), color, count: g.amount, delay: i * 0.15 });
-      });
+    gains.forEach((g, i) => {
+      const color = BOARD_VIEW.colors[/** @type {keyof typeof BOARD_VIEW.colors} */ (g.resource)];
+      flyTokens({ from: toClient(layout().cellCenter(g.cell)), to: cardsOf(g.player, g.resource), color, count: g.amount, delay: i * 0.15, scale: game.stage.scale });
+    });
   }
 
   /** Troops of the active player in the selected cell. */
@@ -143,12 +179,21 @@ export function createPlayScene(game) {
       const action = moveTo(state, ctl.popup.from, ctl.popup.to, ctl.count);
       ctl.popup = action && action.type === 'move' ? { ...ctl.popup, count: action.count, max: sourceTroops() } : null;
     }
+    if (ctl.popup?.kind === 'menu' && ctl.popup.cell !== undefined) {
+      // A cell menu stays open after a recruit: it follows the cards left (and closes when nothing is left to do).
+      const choices = cellMenu(state, ctl.popup.cell);
+      ctl.popup = choices.length ? { ...ctl.popup, choices } : null;
+    }
     if (ctl.sourcePoint !== null) ctl.hl.points = settlementDestinations(state, ctl.sourcePoint);
-    else if (ctl.source !== null) Object.assign(ctl.hl, sourceTargets(state, ctl.source, ctl.count));
-    else {
+    else if (ctl.source !== null) {
+      const targets = sourceTargets(state, ctl.source, ctl.count);
+      if (ctl.mode === 'move') ctl.hl.moves = targets.moves;
+      else ctl.hl.attacks = targets.attacks;
+    } else {
       // Building marks only while no troops are selected, so cell clicks never hit them by mistake.
       ctl.hl.points = activePoints(state);
       ctl.hl.roads = roadSlots(state);
+      ctl.hl.recruits = recruitSpots(state);
     }
     renderPanel(panelRoot, { state, infoCell: ctl.infoCell, message: ctl.message, log: ctl.log }, game.t);
     renderHand();
@@ -157,31 +202,54 @@ export function createPlayScene(game) {
     ctl.hintKey = '-'; // force the hint to refresh (or hide) on the next update
   }
 
-  /** The action a click under the pointer plays at once (road, settlement, start building, recruit), if any. @returns {Action | null} */
-  function directAction() {
+  /** The build the pointer is over (road slot, settlement circle, start building), for its preview. @returns {Action | null} */
+  function hoverAction() {
     if (ctl.popup || ctl.sourcePoint !== null || ctl.source !== null) return null;
     if (ctl.hover.road !== null) return { type: 'build-road', edge: ctl.hover.road };
-    const choices = ctl.hover.point !== null ? pointChoices(state, ctl.hover.point) : ctl.hover.cell !== null ? cellChoices(state, null, ctl.hover.cell) : [];
-    if (ctl.hover.point === null && ctl.hover.cell !== null && troopsOf(state, ctl.hover.cell, state.current) > 0) return null; // a click selects the troops
+    const choices = ctl.hover.point !== null ? pointChoices(state, ctl.hover.point) : [];
     const [only] = choices;
-    return choices.length === 1 && only.kind === 'action' && DIRECT.includes(only.action.type) ? only.action : null;
+    return choices.length === 1 && only.kind === 'action' && PREVIEW.includes(only.action.type) ? only.action : null;
+  }
+
+  /** The build whose menu is open: its preview stays on the board while the player decides. @returns {Action | null} */
+  function pendingBuild() {
+    const only = ctl.popup?.kind === 'menu' && ctl.popup.choices.length === 1 ? ctl.popup.choices[0] : null;
+    return only?.kind === 'action' && PREVIEW.includes(only.action.type) ? only.action : null;
   }
 
   /** Small text next to the pointer: what a click there does, and its cost. */
+  /**
+   * What a click under the pointer can do, for the hint: everything drawn with a white ring or a dashed mark
+   * (road slots, building circles and rings, recruit rings, lit move and attack cells, settlement destinations).
+   * @returns {import('../ui/popup.js').MenuChoice[]}
+   */
+  function hintChoices() {
+    if (ctl.popup && !(ctl.popup.kind === 'menu' && ctl.popup.compact)) return []; // other popups hide the hint
+    const { cell, point, road } = ctl.hover;
+    if (ctl.sourcePoint !== null) return point !== null ? [{ kind: 'move-settlement', point: ctl.sourcePoint }] : [];
+    if (ctl.source !== null) {
+      if (cell === null) return [];
+      if (ctl.mode === 'move' && ctl.hl.moves.includes(cell)) {
+        const move = moveTo(state, ctl.source, cell, ctl.count);
+        return move ? [{ kind: 'action', action: move }] : [];
+      }
+      if (ctl.mode === 'attack' && ctl.hl.attacks.includes(cell)) return cellChoices(state, ctl.source, cell, ctl.count).filter((c) => c.kind === 'attack');
+      return [];
+    }
+    if (road !== null) return [{ kind: 'action', action: { type: 'build-road', edge: road } }];
+    if (point !== null) return pointChoices(state, point);
+    if (cell !== null && ctl.hl.recruits.some((r) => r.cell === cell)) return cellMenu(state, cell).filter((c) => !c.disabled);
+    return [];
+  }
+
+  /** Small label next to the pointer: what a click there can do, and the price of each choice. */
   function updateHint() {
-    const cell = ctl.hover.cell;
-    const blocked = ctl.popup && !(ctl.popup.kind === 'menu' && ctl.popup.compact); // other popups hide the hint
-    const move = ctl.source !== null && cell !== null && !blocked && ctl.hl.moves.includes(cell) ? moveTo(state, ctl.source, cell, ctl.count) : null;
-    const action = move ?? directAction();
-    const key = action ? `${JSON.stringify(action)}:${game.input.pointer.x | 0}:${game.input.pointer.y | 0}` : '';
+    const choices = hintChoices();
+    const key = choices.length ? `${JSON.stringify(choices)}:${game.input.pointer.x | 0}:${game.input.pointer.y | 0}` : '';
     if (key === ctl.hintKey) return;
     ctl.hintKey = key;
-    if (!action) return renderHint(hintRoot, null, { left: 0, top: 0 });
-    const text =
-      action.type === 'move'
-        ? game.t('move.preview', { count: action.count, cells: boardOf(state).cellDistance(action.from, action.to), cost: costText(game.t, costOf(state, action)) })
-        : (({ label, cost }) => `${label} · ${cost}`)(describeChoice(game.t, state, { kind: 'action', action }));
-    renderHint(hintRoot, text, toUi(game.input.pointer, { x: 14, y: 14 }));
+    const rows = choices.map((c) => describeChoice(game.t, state, c));
+    renderHint(hintRoot, rows, toUi(game.input.pointer, { x: 14, y: 14 }), game.t);
   }
 
   /** The move being chosen (open move box, or a move target under the pointer), for the ghost troops. */
@@ -202,7 +270,7 @@ export function createPlayScene(game) {
       ctl.message = { key: error };
       return false;
     }
-    const r = action.type === 'place-start' ? placeStart(state, action.point) : applyAction(state, action, game.rng);
+    const r = action.type === 'place-start' ? placeStart(state, action.point) : applyAction(state, action, game.diceRng);
     ctl.message = null;
     const player = r.player;
     switch (r.type) {
@@ -270,26 +338,51 @@ export function createPlayScene(game) {
   }
 
   /**
-   * Select one of your cells with all its troops picked. A compact menu on the lower part of the cell
-   * holds the troop count (− +) and recruiting there; it never blocks the neighbor cells.
+   * Pick the troops of one of your cells (all of them at first) to move or to attack with: only those targets
+   * light up. Moving: a compact box on the lower part of the cell holds the troop count (− +); it never blocks the
+   * neighbor cells.
    * @param {number} cell
+   * @param {'move' | 'attack'} mode
    */
-  function select(cell) {
+  function select(cell, mode) {
     ctl.source = cell;
+    ctl.mode = mode;
     ctl.infoCell = cell;
-    ctl.count = troopsOf(state, cell, state.current);
-    const own = cellChoices(state, cell, cell);
+    const troops = troopsOf(state, cell, state.current);
+    ctl.count = troops;
+    // Moving: start with the most troops the player can pay to move somewhere, so some destinations light up.
+    while (mode === 'move' && ctl.count > 1 && sourceTargets(state, cell, ctl.count).moves.length === 0) ctl.count--;
     ctl.popup = null;
-    if (own.length === 0 && ctl.count < 2) return;
+    if (mode !== 'move' || troops < 2) return;
     const rect = layout().cellRect(cell);
-    ctl.popup = { kind: 'menu', choices: own, compact: true, count: ctl.count, max: ctl.count };
+    ctl.popup = { kind: 'menu', choices: [], compact: true, count: ctl.count, max: troops };
     ctl.popupAt = { x: rect.x + 4, y: rect.y + rect.h * 0.45 };
   }
 
-  /** After a move: keep the source if troops are left there (to split them), otherwise follow the troops. */
-  function afterMove(/** @type {number} */ from, /** @type {number} */ to) {
-    if (troopsOf(state, from, state.current) > 0) select(from);
-    else select(to);
+  /** After a move: keep moving from the source while troops are left there (to split them), otherwise stop. */
+  function afterMove(/** @type {number} */ from) {
+    if (troopsOf(state, from, state.current) > 0) select(from, 'move');
+    else ctl.source = null;
+  }
+
+  /** The menu of a cell (recruit, move troops, attack), next to it. False when there is nothing to do there. */
+  function openCellMenu(/** @type {number} */ cell) {
+    const choices = cellMenu(state, cell);
+    if (!choices.length) return false;
+    ctl.popup = { kind: 'menu', choices, cell };
+    ctl.popupAt = besideCell(cell);
+    return true;
+  }
+
+  /** Attack with the troops of a cell: straight to the form when the only target is inside it, otherwise pick a red cell. */
+  function startAttack(/** @type {number} */ cell) {
+    const { attacks } = sourceTargets(state, cell, troopsOf(state, cell, state.current));
+    const inside = cellChoices(state, cell, cell).find((c) => c.kind === 'attack');
+    if (attacks.length === 1 && attacks[0] === cell && inside?.kind === 'attack') {
+      ctl.count = troopsOf(state, cell, state.current);
+      return openAttack(inside);
+    }
+    select(cell, 'attack');
   }
 
   /** Point just right of a cell, so a box placed there leaves the cell (and its ghost troops) visible. */
@@ -308,7 +401,7 @@ export function createPlayScene(game) {
   function confirmMove(/** @type {number} */ from, /** @type {number} */ to) {
     ctl.popup = null;
     const action = moveTo(state, from, to, ctl.count);
-    if (action && perform(action)) afterMove(from, to);
+    if (action && perform(action)) afterMove(from);
   }
 
   /** @param {Extract<Choice, {kind: 'attack'}>} choice */
@@ -332,11 +425,15 @@ export function createPlayScene(game) {
     return [target, ...boardOf(state).pointNeighbors(target).filter((p) => state.buildings[p]?.owner === state.current)];
   }
 
-  /** @param {Choice} choice */
+  /** @param {import('../ui/popup.js').MenuChoice} choice */
   function runChoice(choice) {
+    if (choice.disabled) return;
+    const menuCell = ctl.popup?.kind === 'menu' ? ctl.popup.cell : undefined;
     ctl.popup = null;
     if (choice.kind === 'attack') return openAttack(choice);
     if (choice.kind === 'attack-building') return openBuildingAttack(choice);
+    if (choice.kind === 'move-troops') return select(choice.cell, 'move');
+    if (choice.kind === 'attack-from') return startAttack(choice.cell);
     if (choice.kind === 'move-settlement') {
       ctl.source = null;
       ctl.sourcePoint = choice.point;
@@ -344,8 +441,9 @@ export function createPlayScene(game) {
     }
     const { action } = choice;
     if (!perform(action)) return;
-    if (action.type === 'move') afterMove(action.from, action.to);
-    if (action.type === 'recruit' && ctl.source !== null) select(ctl.source);
+    if (action.type === 'move') afterMove(action.from);
+    // Recruiting keeps the cell menu open: one more click, one more troop.
+    if (action.type === 'recruit' && menuCell !== undefined) openCellMenu(menuCell);
   }
 
   /** Choices of a click: play it at once when it is a single cheap one, open its form, or list them. @param {Choice[]} choices @param {{x: number, y: number}} at */
@@ -375,34 +473,30 @@ export function createPlayScene(game) {
     }
     if (circle !== null) return offer(pointChoices(state, circle), layout().pointPos(circle));
     const road = hit.edgeDistance <= BOARD_VIEW.edgePick && ctl.hl.roads.includes(hit.edge) ? hit.edge : null;
-    if (road !== null) return void perform({ type: 'build-road', edge: road });
+    if (road !== null) return offer([{ kind: 'action', action: { type: 'build-road', edge: road } }], layout().edgeMid(road));
     if (state.phase !== 'actions') {
       ctl.infoCell = hit.cell;
       return;
     }
 
     const cell = hit.cell;
-    if (cell === null || cell === ctl.source) {
-      ctl.source = null; // outside the board, or the selected cell again: cancel the selection
+    if (ctl.source !== null) {
+      // Troops picked: a lit cell moves them (move box) or attacks (attack form); any other click cancels.
+      const wanted = (/** @type {Choice} */ c) => (ctl.mode === 'move' ? c.kind === 'action' && c.action.type === 'move' : c.kind === 'attack');
+      const [only] = cell === null ? [] : cellChoices(state, ctl.source, cell, ctl.count).filter(wanted);
+      if (only?.kind === 'action' && only.action.type === 'move') return openMove(only.action.from, only.action.to);
+      if (only?.kind === 'attack') return openAttack(only);
+      ctl.source = null;
       return;
     }
-    const mine = troopsOf(state, cell, state.current) > 0;
-    const choices = cellChoices(state, ctl.source, cell, ctl.count);
-    if (ctl.source !== null && choices.length === 1) {
-      const [only] = choices;
-      if (only.kind === 'action' && only.action.type === 'move') return openMove(only.action.from, only.action.to);
-      if (only.kind === 'attack') return openAttack(only);
-    }
-    if (choices.length > 0 && (ctl.source !== null || !mine)) return offer(choices, besideCell(cell));
-    // Nothing to do there: select it if it has your troops, otherwise show its details.
-    if (mine) return select(cell);
-    ctl.infoCell = cell;
-    ctl.source = null;
+    if (cell === null) return;
+    ctl.infoCell = cell; // the panel shows the cell details too
+    openCellMenu(cell);
   }
 
   function roll() {
     if (state.phase !== 'roll') return;
-    const r = rollDice(state, game.rng);
+    const r = rollDice(state, game.diceRng);
     log('log.roll', { player: state.current, a: r.dice[0], b: r.dice[1], sum: r.sum });
     if (r.rerolled.length) log('log.rerolled', { sums: r.rerolled });
     for (const g of r.gains) log('log.gain', { player: g.player, amount: g.amount, resource: g.resource });
@@ -469,9 +563,8 @@ export function createPlayScene(game) {
       if (ctl.popup?.kind !== 'attack') return;
       const { from, target, defender, count } = ctl.popup;
       ctl.popup = null;
-      if (!perform({ type: 'attack', from, target, defender, count })) return;
-      if (troopsOf(state, from, state.current) > 0) select(from);
-      else if (troopsOf(state, target, state.current) > 0) select(target);
+      ctl.source = null;
+      perform({ type: 'attack', from, target, defender, count });
     },
     'fight-building': () => {
       if (ctl.popup?.kind !== 'attack-building') return;
@@ -561,7 +654,7 @@ export function createPlayScene(game) {
       handBar.hidden = true;
       ctl.popup = null;
       renderPopup(popupRoot, null, { left: 0, top: 0 }, state, game.t);
-      renderHint(hintRoot, null, { left: 0, top: 0 });
+      renderHint(hintRoot, [], { left: 0, top: 0 }, game.t);
     },
     update(/** @type {number} */ dt) {
       const { input } = game;
@@ -595,10 +688,11 @@ export function createPlayScene(game) {
       updateHint();
     },
     render(/** @type {CanvasRenderingContext2D} */ ctx) {
-      const direct = directAction();
+      // The build under the pointer, or the one whose menu is open, is drawn faded (a building or a road).
+      const preview = hoverAction() ?? pendingBuild();
       const ghost =
-        direct && (direct.type === 'place-start' || direct.type === 'build-settlement')
-          ? { point: direct.point, type: direct.type === 'place-start' ? startBuildingAt(state, direct.point) : /** @type {const} */ ('settlement') }
+        preview && (preview.type === 'place-start' || preview.type === 'build-settlement')
+          ? { point: preview.point, type: preview.type === 'place-start' ? startBuildingAt(state, preview.point) : /** @type {const} */ ('settlement') }
           : null;
       const pending = ctl.popup?.kind === 'attack' || ctl.popup?.kind === 'move' ? ctl.popup : null;
       const targetCell = ctl.popup?.kind === 'attack' ? ctl.popup.target : ctl.popup?.kind === 'move' ? ctl.popup.to : null;
@@ -611,7 +705,8 @@ export function createPlayScene(game) {
         selectedCell: targetCell ?? (ctl.infoCell !== ctl.source ? ctl.infoCell : null),
         hoverCell: ctl.hover.cell,
         hoverPoint: ctl.hover.point,
-        hoverRoad: ctl.hover.road,
+        hoverRoad: preview?.type === 'build-road' ? preview.edge : ctl.hover.road,
+        recruits: ctl.hl.recruits,
         ghost,
         rolled: state.dice && !diceRoll.rolling ? { sum: state.dice[0] + state.dice[1], age: ctl.rolledAge } : null
       });

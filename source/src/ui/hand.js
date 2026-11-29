@@ -1,5 +1,5 @@
 // Bottom bar under the board (HTML): the active player's cards, each with its bank trade button (shown while the
-// pointer is over that card), and the two dice (click to roll). Built once; update() only changes what differs,
+// pointer is over that card), and the two dice (click to roll) with the end turn button above them. Built once; update() only changes what differs,
 // so hover and focus survive the frequent updates while the dice roll.
 
 import { BANK_TRADE, BOARD_VIEW, GOLD, RESOURCES } from '../config.js';
@@ -13,6 +13,7 @@ import { resourceName } from './panel.js';
  * @property {boolean} canTrade Bank trades allowed now (actions phase).
  * @property {'ready' | 'rolling' | 'idle'} dice ready: waiting for a click (they pulse); idle: showing `faces` or blank.
  * @property {number[] | null} faces Faces shown, or null for blank dice.
+ * @property {boolean} canEndTurn Show the end turn button (actions phase).
  */
 
 /** Pips shown for each face, as cells of a 3 x 3 grid (0 top-left ... 8 bottom-right). */
@@ -41,7 +42,7 @@ export function createHand(root, t) {
       return `<div class="card" data-card="${r}" style="--res:${colorOf(r)}">${trade}<span>${esc(resourceName(t, r))}</span><b>0</b></div>`;
     }).join('');
     const die = `<span class="die">${'<i></i>'.repeat(9)}</span>`;
-    root.innerHTML = `<div class="cards">${cards}</div><button class="dice" data-action="roll" title="${esc(t('action.roll'))}" aria-label="${esc(t('action.roll'))}">${die}${die}</button>`;
+    root.innerHTML = `<div class="cards">${cards}</div><div class="turn-controls"><button class="primary end-turn" data-action="end-turn" hidden>${esc(t('action.end-turn'))}</button><button class="dice" data-action="roll" title="${esc(t('action.roll'))}" aria-label="${esc(t('action.roll'))}">${die}${die}</button></div>`;
     if (last) update(last);
   }
 
@@ -55,6 +56,8 @@ export function createHand(root, t) {
       const trade = card?.querySelector('button');
       if (trade instanceof HTMLButtonElement) trade.disabled = !(model.canTrade && model.purse[r] >= BANK_TRADE.give);
     }
+    const endTurn = root.querySelector('.end-turn');
+    if (endTurn instanceof HTMLElement) endTurn.hidden = !model.canEndTurn;
     const dice = root.querySelector('.dice');
     if (!(dice instanceof HTMLButtonElement)) throw new Error('Hand bar has no dice');
     dice.disabled = model.dice !== 'ready';

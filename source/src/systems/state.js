@@ -145,6 +145,18 @@ export function canPayWithGold(/** @type {Purse} */ purse, /** @type {Partial<Pu
 }
 
 /**
+ * How many times a cost can be paid (with gold for the missing cards), up to `max`. A free cost fits `max` times.
+ * @param {Purse} purse
+ * @param {Partial<Purse>} cost
+ * @param {number} max
+ */
+export function affordableTimes(purse, cost, max) {
+  let n = 0;
+  while (n < max && canPayWithGold(purse, Object.fromEntries(Object.entries(cost).map(([r, k]) => [r, (k ?? 0) * (n + 1)])))) n++;
+  return n;
+}
+
+/**
  * Pay a cost, exchanging gold 1:1 for whatever is missing.
  * @param {Purse} purse
  * @param {Partial<Purse>} cost

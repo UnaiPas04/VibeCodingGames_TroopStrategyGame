@@ -155,6 +155,9 @@ function candidates(s) {
   return out;
 }
 
+/** Actions that turn cards into other cards (banned with the simulator's "notrades" option). */
+const TRADES = ['port-trade', 'bank-trade'];
+
 /** Dice that force a fight's result: [attacker die, defender die]. */
 const forced = (/** @type {number[]} */ dice) => ({ int: () => /** @type {number} */ (dice.shift()) });
 
@@ -195,11 +198,12 @@ function expectedScore(s, action, st) {
  * @param {number} [maxActions]
  * @param {(type: string, purseChange: Record<string, number>, result: Record<string, any>) => void} [onAction] Called after each action.
  */
-export function playTurn(s, rng, st, maxActions = 25, onAction = () => {}) {
+export function playTurn(s, rng, st, maxActions = 25, onAction = () => {}, { trades = true } = {}) {
   for (let i = 0; i < maxActions && s.phase === 'actions'; i++) {
     let best = null;
     let bestScore = score(s, st) + st.minGain;
     for (const action of candidates(s)) {
+      if (!trades && TRADES.includes(action.type)) continue;
       const v = expectedScore(s, action, st);
       if (v > bestScore) {
         bestScore = v;

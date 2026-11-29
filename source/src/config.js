@@ -13,6 +13,16 @@ export const VIEW = {
   background: '#15161d' // same as --bg in style.css
 };
 
+/**
+ * The whole page (board, panel, bars, menus) is laid out at this design size and scaled to fit the window, so the
+ * same aspect ratio always looks the same (core/stage.js). The width follows the window ratio: 1600 at 16:9.
+ */
+export const STAGE = {
+  height: 900, // design height in CSS pixels
+  minWidth: 1200, // 4:3; narrower windows get empty bands above and below
+  maxWidth: 2100 // about 21:9; wider windows get empty bands on the sides
+};
+
 /** Board drawing, in game units. */
 export const BOARD_VIEW = {
   margin: 50, // space around the board; the cell side fills the rest of the canvas (100 on a 6 x 6 board)
@@ -122,14 +132,14 @@ export const PLAYERS = {
 /** Troops live in cells. A cell full of one player's troops is blocked: rival buildings around it collect nothing from it. */
 export const TROOPS = {
   maxPerCell: 4, // all players together; 4 of one player block the cell
-  recruitBatch: 2, // troops added by one recruit (fewer if the cell has less room)
+  recruitBatch: 1, // troops added by one recruit (one click: click again for more)
   fightValue: 1, // what each troop adds to a fight total (1: a troop weighs like a settlement, so buildings matter in fights)
-  siegeLoss: 2 // troops the loser of a building attack loses in each cell around the attacked building
+  siegeLoss: 2 // troops a failed building attack costs the attacker in each cell around the attacked building
 };
 
 /** Moving troops: the player picks how many troops and how far; only grain is paid. */
 export const MOVE = {
-  grainPerTroopCell: 1, // cost = troops x cells x this, rounded up
+  grainPerTroopCell: 0.5, // cost = troops x cells x this, rounded up (0.5: 1 grain per 2 troop-cells)
   maxCells: Infinity // farthest destination in orthogonal steps (Infinity: any, as long as you can pay); it must touch one of your buildings
 };
 
@@ -182,12 +192,12 @@ export const COSTS = {
   road: { wood: 2 }, // early expansion runs on wood...
   settlement: { wood: 2, stone: 1 },
   moveSettlement: { grain: 2 }, // one step along a road
-  recruit: { grain: 2 }, // TROOPS.recruitBatch troops in a cell next to one of your castles
+  recruit: { grain: 1 }, // TROOPS.recruitBatch troops in a cell next to one of your castles
   attack: { iron: 2 }, // troops attack a neighboring cell, or rivals inside their own cell
   castle: { stone: 4, wood: 1 }, // ...and the late promotions on stone (castle: inside only)
   cannon: { stone: 3, iron: 2 }, // inside or on the coast
   port: { stone: 3, wood: 2 }, // coast only
-  attackBuilding: { iron: 2, gold: 1 } // attack a rival building
+  attackBuilding: { iron: 2, stone: 1 } // attack a rival building (stone: the resource left over the most)
 };
 
 export const LOG_LINES = 14; // entries shown in the side panel log

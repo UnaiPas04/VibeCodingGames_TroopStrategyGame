@@ -6,14 +6,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { COSTS, TROOPS } from '../source/src/config.js';
-import { applyAction, attackBonuses, buildingFight, checkAction } from '../source/src/systems/actions.js';
+import { applyAction, attackBonuses, buildingFight, checkAction, moveCost } from '../source/src/systems/actions.js';
 import { cellChoices, pointChoices, sourceTargets } from '../source/src/systems/choices.js';
 import { canPayWithGold } from '../source/src/systems/state.js';
 import { endTurn, produce } from '../source/src/systems/turn.js';
 import { P, fixedDice, road, setup } from './helpers.js';
 
 test('troop scale: 4 per cell, each worth 1 in fights', () => {
-  assert.deepEqual([TROOPS.maxPerCell, TROOPS.fightValue, TROOPS.recruitBatch], [4, 1, 2]);
+  assert.deepEqual([TROOPS.maxPerCell, TROOPS.fightValue, TROOPS.recruitBatch], [4, 1, 1]);
 });
 
 test('gold in a cost is paid with gold, on top of the gold that replaces missing cards', () => {
@@ -22,13 +22,15 @@ test('gold in a cost is paid with gold, on top of the gold that replaces missing
   assert.equal(canPayWithGold({ iron: 2, gold: 2 }, { iron: 3, gold: 2 }), false);
 });
 
-test('recruit: 2 troops in a cell next to your castle, fewer if there is less room', () => {
+test('recruit: 1 troop per click in a cell next to your castle, until the cell is full', () => {
   const state = setup(2, { grain: 9 });
   state.buildings[P] = { type: 'castle', owner: 0 };
   assert.equal(checkAction(state, { type: 'recruit', cell: 9 }), 'error.no-castle');
   const r = applyAction(state, { type: 'recruit', cell: 14 });
-  assert.deepEqual([r.count, state.cells[14].troops[0]], [2, 2]);
+  assert.deepEqual([r.count, state.cells[14].troops[0]], [1, 1]);
   assert.equal(state.players[0].resources.grain, 9 - COSTS.recruit.grain);
+  applyAction(state, { type: 'recruit', cell: 14 });
+  assert.equal(state.cells[14].troops[0], 2, 'each click adds one');
   state.cells[15].troops[1] = 3;
   assert.equal(applyAction(state, { type: 'recruit', cell: 15 }).count, 1);
   assert.equal(checkAction(state, { type: 'recruit', cell: 15 }), 'error.cell-full');
@@ -38,7 +40,7 @@ test('recruit: 2 troops in a cell next to your castle, fewer if there is less ro
   assert.equal(checkAction(state, { type: 'recruit', cell: 26 }), 'error.no-castle', 'cannons do not recruit');
 });
 
-test('move: only to cells next to your buildings, at any distance, for 1 grain per troop and cell', () => {
+test('move: only to cells next to your buildings, at any distance, for half a grain per troop and cell (rounded up)', () => {
   const state = setup(2, { grain: 20 });
   state.buildings[P] = { type: 'castle', owner: 0 };
   state.cells[14].troops[0] = 2;
@@ -46,7 +48,9 @@ test('move: only to cells next to your buildings, at any distance, for 1 grain p
   assert.deepEqual(sourceTargets(state, 14, 2).moves, [15, 20, 21, 35], 'around the castle, and cell 35 by the far settlement');
   applyAction(state, { type: 'move', from: 14, to: 21, count: 2 });
   assert.equal(state.cells[21].troops[0], 2);
-  assert.equal(state.players[0].resources.grain, 20 - 4); // 2 troops x 2 cells x 1
+  assert.equal(state.players[0].resources.grain, 20 - 2); // 2 troops x 2 cells x 0.5
+  assert.deepEqual(moveCost(1, 1), { grain: 1 }, 'rounded up: 1 troop, 1 cell is 1 grain');
+  assert.deepEqual(moveCost(3, 3), { grain: 5 }, '9 troop-cells: 4.5, so 5 grain');
   state.buildings[26] = { type: 'castle', owner: 1 }; // a rival building does not count
   assert.equal(checkAction(state, { type: 'move', from: 21, to: 22, count: 1 }), 'error.move-needs-building');
 });
@@ -117,7 +121,7 @@ test('blocking: a cell full of one player troops (4) pays only that player build
 });
 
 test('building attack: reach, both totals, and what each side loses', () => {
-  const state = setup(2, { iron: 9, gold: 9 });
+  const state = setup(2, { iron: 9, stone: 9, gold: 9 });
   state.buildings[32] = { type: 'settlement', owner: 1 }; // defense 1
   state.buildings[33] = { type: 'castle', owner: 1 }; // neighbor: defense 2
   state.buildings[10] = { type: 'settlement', owner: 1 };
@@ -137,14 +141,16 @@ test('building attack: reach, both totals, and what each side loses', () => {
   const lose = applyAction(state, { type: 'attack-building', target: 32 }, fixedDice([1, 1])); // 4+3+1 vs 3+4+1: a tie goes to the defender
   assert.deepEqual([lose.destroyed, lose.troopsLost], [false, 3]);
   assert.deepEqual([state.cells[21].troops[0], state.cells[22].troops[0]], [0, 0], 'the attacker loses 2 per cell, never below 0');
-  assert.deepEqual([state.players[0].resources.iron, state.players[0].resources.gold], [9 - COSTS.attackBuilding.iron, 9 - COSTS.attackBuilding.gold]);
+  assert.deepEqual(COSTS.attackBuilding, { iron: 2, stone: 1 }, 'iron and stone, no gold');
+  assert.deepEqual([state.players[0].resources.iron, state.players[0].resources.stone, state.players[0].resources.gold], [9 - 2, 9 - 1, 9], 'gold untouched');
   assert.equal(state.buildings[31].type, 'cannon', 'the attacking buildings stay');
   state.cells[21].troops[0] = 2;
   state.cells[22].troops[0] = 2;
   const win = applyAction(state, { type: 'attack-building', target: 32 }, fixedDice([6, 1])); // 4+4+6 vs 3+4+1
-  assert.deepEqual([win.destroyed, win.troopsLost], [true, 3]);
+  assert.deepEqual([win.destroyed, win.troopsLost], [true, 0]);
   assert.equal(state.buildings[32], undefined, 'destroyed, whatever its type');
-  assert.deepEqual([state.cells[27].troops[1], state.cells[28].troops[1]], [1, 0], 'the defender loses 2 per cell, never below 0');
+  assert.deepEqual([state.cells[27].troops[1], state.cells[28].troops[1]], [3, 1], 'the defender loses only the building, not their troops');
+  assert.deepEqual([state.cells[21].troops[0], state.cells[22].troops[0]], [2, 2], 'the winner loses nothing either');
 });
 
 test('building attack with troops only, and a destroyed castle is gone too', () => {

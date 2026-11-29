@@ -3,12 +3,15 @@
 // intersection circle to place your start building, build, promote, trade, move a settlement or attack a
 // rival building; one of your cells to pick troops, then where they go or whom they fight.
 
-import { boardOf, playersIn, troopsOf } from './state.js';
-import { checkAction, fittingCount, portTradeOptions, promotionsAt } from './actions.js';
+import { TROOPS } from '../config.js';
+import { affordableTimes, boardOf, freeSlots, playersIn, troopsOf } from './state.js';
+import { checkAction, fittingCount, portTradeOptions, priceOf, promotionsAt, touchesOwnCastle } from './actions.js';
 
 /**
  * @typedef {{kind: 'action', action: import('./actions.js').Action}
  *   | {kind: 'move-settlement', point: number}
+ *   | {kind: 'move-troops', cell: number}
+ *   | {kind: 'attack-from', cell: number}
  *   | {kind: 'attack', from: number, target: number, enemies: number[]}
  *   | {kind: 'attack-building', target: number}} Choice
  */
@@ -80,6 +83,47 @@ export function sourceTargets(state, source, count) {
     }
   }
   return { moves, attacks };
+}
+
+/**
+ * The menu of a click on a cell (nothing selected), always the same shape: recruit 1 troop (next to your castle;
+ * disabled when the cell is full or you cannot pay), move your troops from it, attack from it.
+ * @param {GameState} state
+ * @param {number} cell
+ * @returns {(Choice & {disabled?: boolean})[]}
+ */
+export function cellMenu(state, cell) {
+  if (state.phase !== 'actions') return [];
+  /** @type {(Choice & {disabled?: boolean})[]} */
+  const menu = [];
+  const recruit = /** @type {const} */ ({ type: 'recruit', cell });
+  if (touchesOwnCastle(state, state.current, cell)) menu.push({ kind: 'action', action: recruit, disabled: checkAction(state, recruit) !== null });
+  if (troopsOf(state, cell, state.current) > 0) {
+    const { moves, attacks } = sourceTargets(state, cell, 1);
+    if (moves.length) menu.push({ kind: 'move-troops', cell });
+    if (attacks.length) menu.push({ kind: 'attack-from', cell });
+  }
+  return menu;
+}
+
+/**
+ * Where the active player can recruit now, and how many troops they could buy in each cell (free room, and what
+ * they can pay): the board draws that many white rings in the empty slots.
+ * @param {GameState} state
+ * @returns {{cell: number, count: number}[]}
+ */
+export function recruitSpots(state) {
+  if (state.phase !== 'actions') return [];
+  const purse = state.players[state.current].resources;
+  /** @type {{cell: number, count: number}[]} */
+  const spots = [];
+  for (let cell = 0; cell < boardOf(state).cellCount; cell++) {
+    const recruit = /** @type {const} */ ({ type: 'recruit', cell });
+    if (checkAction(state, recruit)) continue;
+    const batches = affordableTimes(purse, priceOf(state, recruit), Math.ceil(freeSlots(state, cell) / TROOPS.recruitBatch));
+    spots.push({ cell, count: Math.min(freeSlots(state, cell), batches * TROOPS.recruitBatch) });
+  }
+  return spots;
 }
 
 /**

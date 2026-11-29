@@ -84,7 +84,7 @@ export function costOf(state, action) {
 }
 
 /** What the active player really pays: nothing in free play (test mode), otherwise costOf. */
-const priceOf = (/** @type {GameState} */ state, /** @type {Action} */ action) => (state.freePlay ? {} : costOf(state, action));
+export const priceOf = (/** @type {GameState} */ state, /** @type {Action} */ action) => (state.freePlay ? {} : costOf(state, action));
 
 /** Resources a port can trade: those of the normal cells it touches. */
 export const portGoods = (/** @type {GameState} */ state, /** @type {number} */ point) =>
@@ -441,8 +441,8 @@ function troopFight(state, { from, target, defender, count }, rng) {
 
 /**
  * Attack on a rival building (see buildingFight for both totals); the defender wins ties.
- * Win: the building is destroyed and the defender loses TROOPS.siegeLoss troops in each cell around it.
- * Loss: the attacker loses TROOPS.siegeLoss troops in each cell around it; their buildings stay.
+ * Win: the building is destroyed; the defender keeps their troops.
+ * Loss: the attacker loses TROOPS.siegeLoss troops in each cell around it; their buildings are never at risk.
  * @param {GameState} state
  * @param {Extract<Action, {type: 'attack-building'}>} action
  * @param {{int: (min: number, max: number) => number}} rng
@@ -458,14 +458,15 @@ function buildingAttack(state, { target }, rng) {
     attackerDie: rng.int(1, 6),
     defenderDie: rng.int(1, 6)
   });
-  const loser = outcome.attackerWins ? f.defender : state.current;
-  let troopsLost = 0;
-  for (const c of boardOf(state).pointCells(target)) {
-    const lost = Math.min(TROOPS.siegeLoss, state.cells[c].troops[loser]);
-    state.cells[c].troops[loser] -= lost;
-    troopsLost += lost;
-  }
+  let troopsLost = 0; // the attacker's, on a loss
   if (outcome.attackerWins) delete state.buildings[target];
+  else {
+    for (const c of boardOf(state).pointCells(target)) {
+      const lost = Math.min(TROOPS.siegeLoss, state.cells[c].troops[state.current]);
+      state.cells[c].troops[state.current] -= lost;
+      troopsLost += lost;
+    }
+  }
   return { target, ...f, ...outcome, building, destroyed: outcome.attackerWins, troopsLost };
 }
 

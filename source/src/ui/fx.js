@@ -13,14 +13,15 @@ import { FX } from '../config.js';
  * @param {string} options.color
  * @param {number} options.count
  * @param {number} [options.delay] Seconds before the first token leaves.
+ * @param {number} [options.scale] Page scale (core/stage.js): tokens live outside the scaled stage, so their size follows it.
  * @returns {number} Seconds until the last token arrives.
  */
-export function flyTokens({ from, to, color, count, delay = 0 }) {
+export function flyTokens({ from, to, color, count, delay = 0, scale = 1 }) {
   for (let i = 0; i < count; i++) {
     const token = document.createElement('span');
     token.className = 'token';
     token.style.background = color;
-    token.style.setProperty('--size', `${FX.tokenSize}px`);
+    token.style.setProperty('--size', `${FX.tokenSize * scale}px`);
     document.body.append(token);
     const animation = token.animate(
       [

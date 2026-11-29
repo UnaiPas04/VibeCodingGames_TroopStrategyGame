@@ -9,9 +9,10 @@
   --accent-text: #14141f;
   --danger: #ff5d73;
   --radius: 6px;
-  --panel-w: 360px;
-  --top-h: 64px; /* bank bar above the board */
-  --bottom-h: 116px; /* cards and dice under the board (room for the trade buttons above the cards) */
+  --panel-w: 440px;
+  --top-h: 80px; /* bank bar above the board */
+  --bottom-h: 180px; /* cards and dice under the board (room for the trade buttons above the cards) */
+  --edge-gap: 40px; /* free space between the bars' content and the page edge or the side panel */
   --font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --mono: ui-monospace, 'Cascadia Code', Consolas, monospace;
 }
@@ -30,10 +31,14 @@ body {
   overflow: hidden;
 }
 
+/* The whole page at a fixed design size (core/stage.js sets its width, height and scale): the same aspect ratio
+   always looks the same. Every size below is in design pixels. */
 #stage {
   position: fixed;
-  inset: 0;
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  overflow: hidden;
 }
 
 /* The board canvas is centered and scaled by core/canvas.js inside this area (the panel takes the right side,
@@ -73,7 +78,7 @@ body {
   flex-direction: column;
   align-items: stretch;
   gap: 10px;
-  min-width: min(320px, 90vw);
+  min-width: 320px;
   padding: 24px;
   background: var(--panel);
   border-radius: var(--radius);
@@ -161,13 +166,13 @@ button[aria-pressed='true'] {
   bottom: 0;
   width: var(--panel-w);
   overflow-y: auto;
-  padding: 14px;
+  padding: 18px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
   background: var(--panel-solid);
   border-left: 1px solid var(--line);
-  font-size: 14px;
+  font-size: 17px;
   pointer-events: auto;
 }
 
@@ -177,7 +182,7 @@ button[aria-pressed='true'] {
 
 #panel h3 {
   margin: 0 0 6px;
-  font-size: 12px;
+  font-size: 14px;
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: var(--muted);
@@ -196,7 +201,7 @@ button[aria-pressed='true'] {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 18px;
+  font-size: 22px;
   padding: 6px 8px;
   border-left: 6px solid var(--player);
   background: color-mix(in srgb, var(--player) 18%, transparent);
@@ -205,7 +210,7 @@ button[aria-pressed='true'] {
 
 .turn .muted {
   margin-left: auto;
-  font-size: 13px;
+  font-size: 15px;
 }
 
 .muted {
@@ -246,7 +251,7 @@ button.small {
   align-items: center;
   gap: 6px;
   margin-top: 6px;
-  font-size: 12px;
+  font-size: 15px;
   cursor: pointer;
 }
 
@@ -321,7 +326,7 @@ button.small {
 
 .log li {
   padding: 2px 0;
-  font-size: 12px;
+  font-size: 14px;
   color: var(--muted);
   border-bottom: 1px dashed var(--line);
 }
@@ -337,14 +342,14 @@ button.small {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  min-width: 210px;
-  max-width: 280px;
+  min-width: 230px;
+  max-width: 320px;
   padding: 10px;
   background: var(--panel-solid);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
-  font-size: 14px;
+  font-size: 16px;
   pointer-events: auto;
   z-index: 5;
 }
@@ -359,8 +364,62 @@ button.small {
 
 .popup small {
   font-weight: 400;
-  font-size: 11px;
-  opacity: 0.75;
+  font-size: 13px;
+  opacity: 0.8;
+}
+
+/* Prices: one colored circle per card (placeholders: they will become resource icons). */
+.price {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+
+.price .dot {
+  width: 15px;
+  height: 15px;
+  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.8); /* dark colors (iron) stay visible on dark popups */
+}
+
+.dots-n {
+  margin-right: 2px;
+  font-weight: 700;
+}
+
+/* The price under a menu choice (full opacity: the colors must read well). */
+.popup small.price-row,
+.pointer-hint .price-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  opacity: 1;
+}
+
+.pointer-hint .price-row {
+  margin-top: 0;
+}
+
+/* One row per choice in the hint: its name, then its price. */
+.pointer-hint {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.hint-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Form title: its name, and its price on the right. */
+.form-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
 
 /* Compact menu over the lower part of the selected cell: neighbor cells stay clickable. */
@@ -394,30 +453,13 @@ button.small {
   border-radius: var(--radius);
   background: rgba(0, 0, 0, 0.8);
   color: var(--text);
-  font-size: 12px;
+  font-size: 14px;
   white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   pointer-events: none;
   z-index: 6;
-}
-
-/* Narrow screens: the panel goes below the board. */
-@media (max-width: 800px) {
-  :root {
-    --panel-w: 0px;
-  }
-
-  #board-area {
-    inset: 0 0 45vh 0;
-  }
-
-  #panel {
-    top: auto;
-    width: auto;
-    left: 0;
-    height: 45vh;
-    border-left: none;
-    border-top: 1px solid var(--line);
-  }
 }
 
 #debug-overlay {
@@ -438,7 +480,7 @@ button.small {
   left: 0;
   right: 0;
   bottom: 0;
-  max-height: 40vh;
+  max-height: 40%;
   overflow: auto;
   margin: 0;
   padding: 8px 12px;
@@ -475,16 +517,17 @@ button.small {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 16px 6px 8px;
+  padding: 8px 22px 8px 10px;
   border: 1px solid var(--line);
   border-radius: 999px;
   background: var(--panel-solid);
+  font-size: 20px;
   font-weight: 600;
 }
 
 .coin {
-  width: 26px;
-  height: 26px;
+  width: 34px;
+  height: 34px;
   border-radius: 50%;
   background: #d39a10; /* BOARD_VIEW.colors.gold */
   border: 3px solid #fff3c4;
@@ -501,32 +544,37 @@ button.small {
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  gap: 28px;
-  padding: 0 16px 12px;
+  gap: var(--edge-gap);
+  padding: 0 var(--edge-gap) 18px;
 }
 
+/* The cards shrink a little on narrow pages (down to min-width), so the bar keeps its side gaps. */
 #hand-bar .cards {
   display: flex;
-  gap: 8px;
+  gap: 12px;
+  flex: 0 1 auto;
+  min-width: 0;
 }
 
 .card {
   position: relative;
-  width: 68px;
-  height: 70px;
+  width: 96px; /* when there is room... */
+  flex-shrink: 1;
+  min-width: 72px; /* ...and never narrower than this */
+  height: 104px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   border-radius: var(--radius);
   background: var(--res);
-  font-size: 12px;
+  font-size: 15px;
   text-shadow: 0 1px 0 #000;
   pointer-events: auto;
 }
 
 .card b {
-  font-size: 24px;
+  font-size: 34px;
 }
 
 /* Bank trade button: only while the pointer is over its card (or the button has the keyboard focus). It touches the
@@ -538,9 +586,9 @@ button.small {
   transform: translateX(-50%);
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 4px 8px;
-  font-size: 13px;
+  gap: 6px;
+  padding: 6px 12px;
+  font-size: 17px;
   white-space: nowrap;
   text-shadow: none;
   opacity: 0;
@@ -560,17 +608,31 @@ button.small {
 
 .dot {
   display: inline-block;
-  width: 13px;
-  height: 13px;
+  width: 17px;
+  height: 17px;
   border-radius: 50%;
   background: var(--dot);
   border: 1px solid rgba(0, 0, 0, 0.6);
 }
 
+/* Dice with the end turn button above them (it shows only after the roll; the dice keep their place). */
+.turn-controls {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.turn-controls .end-turn {
+  pointer-events: auto;
+  font-size: 18px;
+  padding: 12px 16px;
+}
+
 /* Dice: one button; they pulse (size and transparency) while waiting for the click that rolls them. */
 .dice {
   display: flex;
-  gap: 10px;
+  gap: 14px;
   padding: 4px;
   background: none;
   border-color: transparent;
@@ -618,18 +680,18 @@ button.small {
 }
 
 .die {
-  width: 56px;
-  height: 56px;
+  width: 84px;
+  height: 84px;
   display: grid;
   grid-template: repeat(3, 1fr) / repeat(3, 1fr);
-  padding: 7px;
-  border-radius: 10px;
+  padding: 10px;
+  border-radius: 14px;
   background: #f3efe2;
   box-shadow: 0 3px 0 #b9b2a0;
 }
 
 .die i {
-  margin: 3px;
+  margin: 5px;
   border-radius: 50%;
   background: #1b1b22;
   opacity: 0;
@@ -650,7 +712,7 @@ button.small {
   inset: 0;
   display: grid;
   place-items: center;
-  font-size: 32px;
+  font-size: 48px;
   font-weight: 800;
   color: #1b1b22;
 }

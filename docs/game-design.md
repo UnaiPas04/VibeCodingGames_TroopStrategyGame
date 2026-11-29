@@ -20,12 +20,12 @@ Build: roads, then settlements, then promotions. Troops protect them and attack 
 | ------ | ----- | -------- |
 | Pick the board size (4 x 4, 5 x 5 or 6 x 6; remembered) | Main menu toggles, before the player count | Tab, Enter |
 | Place your start building (setup) | Click a free intersection: inside it is a castle, on the coast a port (not touching a cell of another start building) | – |
-| Build a road | Click a dashed mark in the middle of a cell side (one click; the pointer shows the cost). Marks over rival roads take them over | – |
-| Build a settlement | Click a circle on an intersection next to your road (one click) | – |
+| Build a road | Click a dashed mark in the middle of a cell side: "Build a road" with its price (a click outside cancels). Marks over rival roads take them over | Enter |
+| Build a settlement | Click a circle on an intersection next to your road: "Build a settlement" with its price | Enter |
 | Promote (castle, cannon or port), trade at a port, move a settlement | Click the ring around your building, then pick in the popup (moving: then click the destination) | Tab, Enter |
-| Recruit 2 troops | Click a cell next to your castle (one click) | – |
-| Move troops | Click one of your cells (all its troops are picked: change the number with − + or the mouse wheel), then a highlighted cell (next to one of your buildings); a box shows the price: Accept, or click the same cell again | Accept: Enter |
-| Troop attack | With troops selected, click a red neighboring cell (your troops already there help); or, in the menu of your selected cell, attack the rivals inside it with all your troops. The form shows the odds | Fight: Enter |
+| Recruit 1 troop | White rings show where, and how many troops you can buy in each cell. Click the cell: "Recruit 1 troop"; the menu stays open, one click per troop | Tab, Enter |
+| Move troops | Click one of your cells: "Move troops" (1 grain per 2 troop × cell, rounded up). Change the number with − + or the mouse wheel, click a highlighted cell (next to one of your buildings); a box shows the price: Accept, or click the same cell again | Accept: Enter |
+| Troop attack | Click one of your cells: "Attack", then a red cell (a neighbor: your troops already there help; or the same cell: all your troops fight the rivals inside). The form shows the odds and the price | Fight: Enter |
 | Building attack | Click the ring around a rival building (next to one of your buildings, or with your troops around it): the form shows both totals and the odds | Fight: Enter |
 | Roll the dice | Click the dice under the board (they pulse when it is time to roll); they roll for 1.5 s | Tab, Enter |
 | Bank trade (4 cards of one resource → 1 gold) | Hover one of your cards (under the board): click its [●] 4:1 [●] button | Tab, Enter |
@@ -33,7 +33,7 @@ Build: roads, then settlements, then promotions. Troops protect them and attack 
 | Free play (test mode: every action is free, for everyone) | Panel checkbox "Free play (test)" | Tab, Space |
 | Cancel, or pause | – | Escape |
 
-Your cards and the dice are under the board, the bank above it. After a roll the rolled numbers pulse and keep a white ring; the cards you get fly from each cell to your hand, and a bank trade sends your cards to the bank and the gold back. Hovering a road mark or a circle shows the building in faded color and its cost. Clicking a cell shows its details.
+Your cards and the dice are under the board, the bank above it. After a roll the rolled numbers pulse and keep a white ring; the cards you get fly from each cell to your hand (a rival's, to their name in the players list), and a bank trade sends your cards to the bank and the gold back. Hovering a road mark or a circle shows the building in faded color and its price. Clicking a cell opens its menu, always the same: recruit, move troops, attack (what applies); the panel shows its details. Prices are rows of colored circles, one per card. Hovering anything with a white ring or a dashed mark (road slots, building circles and rings, recruit rings, lit move and attack cells) shows what a click there does, with its price.
 
 ## Core loop
 
@@ -52,6 +52,10 @@ The last player with buildings standing wins ([B10](trial-rules.md#b10-eliminati
 - **Keep if:** players hesitate between several builds most turns, and cards do not pile up.
 - **Kill or retune if:** the board fills up early and turns become empty, or one opening always wins.
 - **Timebox:** a few playtests per rule change.
+
+## Next
+
+- **Resource icons:** prices are shown as colored circles, one per card (2 grain = 2 olive circles). Replace them with icons for wood, stone, grain, iron and gold (menus, hints, bank trade, cards).
 
 ## Cut list
 
@@ -72,13 +76,14 @@ Everything is in `source/src/config.js`:
 | `BOARD.numbers`, `extraNumbers` | Numbers of each region (whole board, or each 6 x 6 quadrant). |
 | `AUTO_ROLL` | Roll the dice automatically at the start of each turn (off: click the dice). |
 | `DICE`, `FX` | Dice roll time, rolled number pulse, flying card tokens. |
+| `STAGE` | Design size of the page (height 900; width from the window ratio, 1600 at 16:9): the whole page scales to fit, so the same ratio always looks the same. |
 | `PORT_TRADE` | Port goods paid for 1 gold. |
 | `BANK_TRADE` | Cards of one resource paid for 1 gold, without a port. |
 | `BOARD.rerollSums` | Dice sums rolled again. |
 
 Debug: `?debug` shows the overlay; `?seed=N` repeats a board; `?scene=play&players=3&size=5` skips the menu. `window.__game.play` has `act(action)`, `roll()`, `endTurn()`, `click({point} | {edge} | {cell})`, `choose(index)`, `press(action)`, `setCount(n)` and `state()`.
 
-Simulation: `npm run simulate -- 20 balanced warlord 150 6` (games, two bot styles, turns, board size) prints results, game length, income, spending, leftover cards, what was built, how much of the board troops fill and how many cells are blocked.
+Simulation: `npm run simulate -- 20 balanced warlord 150 6 notrades` (games, two bot styles, turns, board size; `notrades` bans port and bank trades) prints results, game length, income, spending, leftover cards, what was built, how much of the board troops fill and how many cells are blocked.
 
 ## Log
 
@@ -102,3 +107,8 @@ Simulation: `npm run simulate -- 20 balanced warlord 150 6` (games, two bot styl
 | 2026-11-28 | Bank trade 4:1 (4 cards of one resource → 1 gold) in the side panel; the "1 gold → 1 card" buttons are gone (gold pays missing cards by itself); the long help text above the players list is gone (a better way to show it is pending). Bots do not use the bank trade yet. | Pending playtest. |
 | 2026-11-28 | UI: cards and dice under the board, bank above it. Click the dice to roll (they pulse at the start of the turn, then show random faces for 1.5 s); the rolled numbers pulse for 2 s and keep a white ring (gold cells no longer have one). The cards you get fly from the cells to your hand (blocked cells pay nothing, so nothing flies). Bank trade from a button over each card (on hover); its cards fly to the bank and the gold back. Blocked cells no longer have a colored frame (it looked like a road). | Pending playtest. |
 | 2026-11-29 | 5 x 5 with 4 gold cells, (1,1), (1,3), (3,1) and (3,3), instead of 2: one near each corner, so 3 or 4 players start with the same chances. | Pending playtest. |
+| 2026-11-29 | The whole page (board, panel, bars, menus) is laid out at a design size (height 900, width from the window ratio: 1600 at 16:9, 1200 to 2100) and scaled as a whole: the same aspect ratio looks the same at any window size. | Pending playtest. |
+| 2026-11-29 | Menus show prices as colored circles. Roads and settlements ask first ("Build a road" / "Build a settlement", a click outside cancels). Recruit 1 troop for 1 grain per click, with white rings where you can recruit (as many as you can buy); the cell menu is always the same (recruit, move troops, attack), and troops are never picked by themselves. | Pending playtest. |
+| 2026-11-29 | Moving troops costs half (½ grain per troop and cell, rounded up). Hover hints with prices on everything with a white ring or a dashed mark. | Pending playtest. |
+| 2026-11-29 | Building attack: a win only destroys the building (the defender keeps their troops); a loss costs the attacker 2 troops per cell around it, never a building. Rivals' cards fly to their name in the players list. | Pending playtest. |
+| 2026-11-29 | Bots without trades (64 games): stone is the least used resource for every style (12–51% spent), then wood; iron is mostly used by aggressive bots (75–77%), grain and gold run out for them. Building attack now costs 2 iron + 1 stone (no gold). Bots may play up to 500 actions a turn (was 25). Event cards (planned) will shorten games. | Pending simulation and playtest. |

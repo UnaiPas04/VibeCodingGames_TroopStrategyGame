@@ -93,8 +93,8 @@ Each building has an **attack** and a **defense** value (used in fights, added t
 
 - Troops live in **cells**: at most **4 troops per cell**, all players together. In fights, **each troop counts 1** (`TROOPS.fightValue`).
 - Troops produce nothing. If one player has **4 troops in a cell**, the cell is **blocked**: rival buildings around it collect nothing from it.
-- **Recruit:** **2 troops for 2 grain**, in any of the 4 cells around one of your **castles** (fewer if the cell has less room).
-- **Move:** pick a cell of yours, how many of its troops, and a destination at any distance that **touches one of your buildings** (one of its 4 corners) and has room. Cost: **1 grain per troop and cell**. Troops pass through any cell.
+- **Recruit:** **1 troop for 1 grain**, in any of the 4 cells around one of your **castles** (while the cell has room). Recruit again for more.
+- **Move:** pick a cell of yours, how many of its troops, and a destination at any distance that **touches one of your buildings** (one of its 4 corners) and has room. Cost: **half a grain per troop and cell**, rounded up (2 troops 1 cell: 1 grain; 3 troops 3 cells: 5 grain). Troops pass through any cell.
 
 ## B8. Troop attack
 
@@ -115,9 +115,9 @@ Each building has an **attack** and a **defense** value (used in fights, added t
 - **Attacker:** the **attack** of their buildings on its 4 neighboring intersections + their troops in the cells around it (1 each) + a die.
 - **Defender:** the **defense** of the attacked building + the **defense** of their buildings on its 4 neighboring intersections + their troops in the cells around it (1 each) + a die.
 - The attacker wins only with a higher total (ties go to the defender).
-  - **Win:** the attacked building is **destroyed** (any type), and the defender loses **2 troops in each cell around it** (never below 0: 4, 2, 3, 0 become 2, 0, 1, 0).
-  - **Loss:** the attacker loses **2 troops in each cell around the attacked building** (never below 0). The attacking buildings stay.
-- Cost: **2 iron + 1 gold**.
+  - **Win:** the attacked building is **destroyed** (any type). The defender keeps their troops.
+  - **Loss:** the attacker loses **2 troops in each cell around the attacked building** (never below 0: 4, 2, 3, 0 become 2, 0, 1, 0). The attacker never risks a building.
+- Cost: **2 iron + 1 stone**.
 
 ## B10. Elimination and victory
 
@@ -143,15 +143,16 @@ Each building has an **attack** and a **defense** value (used in fights, added t
 | Move a settlement (one step) | 2 grain |
 | Port trade | 2 port goods → 1 gold |
 | Bank trade | 4 cards of one resource → 1 gold |
-| Recruit (2 troops) | 2 grain |
-| Move troops | 1 grain per troop and cell |
+| Recruit (1 troop) | 1 grain |
+| Move troops | ½ grain per troop and cell, rounded up |
 | Troop attack | 2 iron |
-| Building attack | 2 iron + 1 gold |
+| Building attack | 2 iron + 1 stone |
 
 The early expansion runs on wood; the late promotions run on stone; troops run on grain and iron.
 
 ## Planned
 
+- **Event cards** (on 2, 7 and 12, rerolled for now): they will be designed to shorten games, so long bot games are not a problem to fix with the base rules.
 - **Road ownership from troops:** who owns a road may depend on the troops around it.
 - **Troop upkeep** (paid in grain): not for now.
 

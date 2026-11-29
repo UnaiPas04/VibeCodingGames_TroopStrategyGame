@@ -26,6 +26,8 @@ const OUTLINE = '#0d0e13';
  * @property {number | null} [hoverRoad] Road slot under the pointer.
  * @property {{point: number, type: 'settlement' | 'castle' | 'cannon' | 'port'} | null} [ghost] Building a click would place, drawn faded.
  * @property {number} [player] Active player (color of slots and ghosts).
+ * @property {{cell: number, count: number}[]} [recruits] Where the active player can recruit: `count` white rings in
+ *   the cell's empty troop slots, one per troop they could buy there.
  * @property {{sum: number, age: number} | null} [rolled] Last roll: the cells with this number get a white ring, and
  *   their number pulses for DICE.pulseSeconds after the roll (`age`: seconds since the roll).
  */
@@ -48,6 +50,7 @@ export function drawBoard(ctx, state, hl) {
   for (const id of hl.moves ?? []) fillCell(ctx, L, id, C.target);
   for (const id of hl.attacks ?? []) fillCell(ctx, L, id, C.attack);
   for (const cell of state.cells) drawTroops(ctx, L, cell, hl.preview ?? null);
+  for (const spot of hl.recruits ?? []) drawRecruitRings(ctx, L, state.cells[spot.cell], spot.count);
   if (hl.hoverCell != null && hl.hoverPoint == null && hl.hoverRoad == null) strokeCell(ctx, L, hl.hoverCell, 'rgba(255,255,255,0.5)', 2);
   if (hl.selectedCell != null) strokeCell(ctx, L, hl.selectedCell, C.select, 3);
 
@@ -80,6 +83,27 @@ function drawTroops(ctx, L, cell, preview) {
     for (let i = 0; i < n && slot < slots; i++, slot++) drawTroop(ctx, L.troopSlot(cell.id, slot, slots), PLAYERS.colors[player], i >= firstLeaving ? 'leaving' : 'solid');
   });
   for (let i = 0; i < arriving && slot < slots; i++, slot++) drawTroop(ctx, L.troopSlot(cell.id, slot, slots), PLAYERS.colors[/** @type {number} */ (preview?.player)], 'arriving');
+}
+
+/**
+ * White rings in the empty troop slots of a cell: troops the active player can recruit there.
+ * @param {CanvasRenderingContext2D} ctx @param {Layout} L @param {import('../systems/board.js').Cell} cell @param {number} count
+ */
+function drawRecruitRings(ctx, L, cell, count) {
+  const slots = TROOPS.maxPerCell;
+  const used = cell.troops.reduce((a, b) => a + b, 0);
+  ctx.save();
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 2.5;
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+  for (let k = 0; k < count && used + k < slots; k++) {
+    const p = L.troopSlot(cell.id, used + k, slots);
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, BOARD_VIEW.troopRadius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.restore();
 }
 
 /**

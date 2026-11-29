@@ -1,8 +1,9 @@
 // Headless simulation: bots play many games with the real rules and print statistics
 // (results and game length; economy: income, spending and leftover cards; what they built; troops:
 // how much of the map they fill and how many cells they block; fights).
-// Usage: npm run simulate -- [games] [styleA] [styleB] [maxTurns] [boardSize]
+// Usage: npm run simulate -- [games] [styleA] [styleB] [maxTurns] [boardSize] [notrades]
 //   e.g. npm run simulate -- 20 expander warlord 150 5
+//   notrades: the bots never trade (port or bank), so leftover cards show what the rules really leave unused.
 // Styles: see STYLES in tools/sim/bot.mjs. Two players; seats alternate so both styles start first.
 
 import { BOARD, GOLD, RESOURCES, TROOPS } from '../../source/src/config.js';
@@ -13,6 +14,8 @@ import { STYLES, bestStart, playTurn } from './bot.mjs';
 
 const CARDS = [...RESOURCES, GOLD];
 const SAMPLE_TURNS = [10, 25, 50, 100, 150];
+/** Most actions a bot plays in one turn: a safety cap only, bots stop when nothing is worth it or the cards run out. */
+const MAX_ACTIONS = 500;
 
 /** Statistics of one style over all its games. */
 export function emptyStats() {
@@ -39,8 +42,9 @@ const board = {};
  * @param {ReturnType<typeof emptyStats>[]} stats Stats object of each seat.
  * @param {number} maxTurns
  * @param {number} [size] Cells per board side (default BOARD.defaultSize).
+ * @param {{trades?: boolean}} [options] trades: false bans port and bank trades.
  */
-export function playGame(seed, styles, stats, maxTurns, size = BOARD.defaultSize) {
+export function playGame(seed, styles, stats, maxTurns, size = BOARD.defaultSize, options = {}) {
   const rng = createRng(seed);
   const state = newGame(rng, styles.length, size);
   for (const st of stats) st.games++;
@@ -51,7 +55,7 @@ export function playGame(seed, styles, stats, maxTurns, size = BOARD.defaultSize
     const my = stats[me];
     const roll = rollDice(state, rng);
     for (const g of roll.gains) stats[g.player].income[g.resource] += g.amount;
-    playTurn(state, rng, styles[me], 25, (type, change, result) => {
+    playTurn(state, rng, styles[me], MAX_ACTIONS, (type, change, result) => {
       my.actions[type] = (my.actions[type] ?? 0) + 1;
       if ((type === 'attack' || type === 'attack-building') && result.attackerWins) my.won[type] = (my.won[type] ?? 0) + 1;
       if (type === 'build-road' && result.previousOwner !== undefined) my.actions['road-taken'] = (my.actions['road-taken'] ?? 0) + 1;
@@ -60,7 +64,7 @@ export function playGame(seed, styles, stats, maxTurns, size = BOARD.defaultSize
         if (n < 0) my.spent[type][r] = (my.spent[type][r] ?? 0) - n;
         else if (n > 0) my.income[r] += n; // gold from trades
       }
-    });
+    }, options);
     if (/** @type {string} */ (state.phase) === 'over') break; // the game can end during a turn
     endTurn(state);
     turns++;
@@ -104,6 +108,7 @@ function report(s, label) {
   console.log('Income per game (cards):', perGame(s.income, g));
   console.log('Spent per game (cards):  ', perGame(spentTotal, g));
   console.log('Left at the end (cards): ', perGame(s.leftover, g));
+  console.log('Used (spent / received):', Object.fromEntries(CARDS.map((r) => [r, s.income[r] ? `${Math.round((spentTotal[r] / s.income[r]) * 100)}%` : '-'])));
   console.log('Actions per game:', perGame(s.actions, g), `· troop attacks won ${pct('attack')}, building attacks won ${pct('attack-building')}`);
   console.log('At turn (cards in hand, grain in hand, troops, settlements, castles+ports, roads):');
   for (const t of SAMPLE_TURNS) {
@@ -118,6 +123,7 @@ function main(argv) {
   const [a, b] = [STYLES[argv[1] ?? 'balanced'], STYLES[argv[2] ?? 'balanced']];
   const maxTurns = Number(argv[3] ?? 150);
   const size = Number(argv[4] ?? BOARD.defaultSize);
+  const trades = argv[5] !== 'notrades';
   if (!a || !b) throw new Error(`Unknown style. Use one of: ${Object.keys(STYLES).join(', ')}`);
   const statsA = emptyStats();
   const statsB = emptyStats();
@@ -126,11 +132,11 @@ function main(argv) {
   const started = Date.now();
   for (let g = 0; g < games; g++) {
     const aFirst = g % 2 === 0;
-    const r = playGame(1000 + g, aFirst ? [a, b] : [b, a], aFirst ? [statsA, statsB] : [statsB, statsA], maxTurns, size);
+    const r = playGame(1000 + g, aFirst ? [a, b] : [b, a], aFirst ? [statsA, statsB] : [statsB, statsA], maxTurns, size, { trades });
     if (r.winner !== null) lengths.push(r.turns);
   }
   lengths.sort((x, y) => x - y);
-  console.log(`Board: ${size} x ${size}. Games: ${games} (${((Date.now() - started) / 1000).toFixed(1)} s), at most ${maxTurns} turns each (both players' turns counted)`);
+  console.log(`Board: ${size} x ${size}${trades ? '' : ', no trades'}. Games: ${games} (${((Date.now() - started) / 1000).toFixed(1)} s), at most ${maxTurns} turns each (both players' turns counted)`);
   console.log(`Finished: ${lengths.length}, unfinished: ${games - lengths.length}.`);
   if (lengths.length) console.log(`Game length: min ${lengths[0]}, median ${lengths[Math.floor(lengths.length / 2)]}, max ${lengths.at(-1)} turns`);
   console.log('Board at turn (troop slots filled, blocked cells):');

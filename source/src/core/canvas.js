@@ -6,10 +6,12 @@
  * @property {number} width Logical width in game units.
  * @property {number} height Logical height in game units.
  * @property {boolean} [pixelArt=false] Integer scaling and no smoothing (crisp pixels).
+ * @property {() => number} [pixelScale] Extra scale applied to the page around the canvas (core/stage.js), so the
+ *   backing store keeps one pixel per screen pixel.
  */
 
 /** @param {CanvasOptions} options */
-export function createView({ canvas, width, height, pixelArt = false }) {
+export function createView({ canvas, width, height, pixelArt = false, pixelScale = () => 1 }) {
   const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d', { alpha: false }));
   const view = { canvas, ctx, width, height, scale: 1, pixelArt };
 
@@ -26,7 +28,7 @@ export function createView({ canvas, width, height, pixelArt = false }) {
     const cssH = Math.floor(height * scale);
     canvas.style.width = `${cssW}px`;
     canvas.style.height = `${cssH}px`;
-    const dpr = pixelArt ? 1 : window.devicePixelRatio || 1;
+    const dpr = pixelArt ? 1 : (window.devicePixelRatio || 1) * pixelScale();
     canvas.width = pixelArt ? width : Math.floor(cssW * dpr);
     canvas.height = pixelArt ? height : Math.floor(cssH * dpr);
 
