@@ -155,6 +155,25 @@ function candidates(s) {
   return out;
 }
 
+/**
+ * Why a bot stops (diagnostics): for each action type, how many are legal now and the best score change one of them
+ * would bring (the bot plays an action only when it beats the current score by st.minGain).
+ * @param {GameState} s
+ * @param {Style} st
+ * @returns {Record<string, {legal: number, bestGain: number}>}
+ */
+export function explainChoices(s, st) {
+  const now = score(s, st);
+  /** @type {Record<string, {legal: number, bestGain: number}>} */
+  const out = {};
+  for (const action of candidates(s)) {
+    const row = (out[action.type] ??= { legal: 0, bestGain: -Infinity });
+    row.legal++;
+    row.bestGain = Math.max(row.bestGain, +(expectedScore(s, action, st) - now).toFixed(2));
+  }
+  return out;
+}
+
 /** Actions that turn cards into other cards (banned with the simulator's "notrades" option). */
 const TRADES = ['port-trade', 'bank-trade'];
 
