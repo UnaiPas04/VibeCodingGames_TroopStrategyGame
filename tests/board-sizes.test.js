@@ -55,13 +55,13 @@ test('4 x 4: one gold cell among the 4 center ones; every quadrant has wood, sto
   assert.equal(seen.size, 4, 'every center cell can be the gold one');
 });
 
-test('5 x 5: gold at (2,2) and (4,4) counting from 1; each number 3 times plus one extra; resources balanced', () => {
+test('5 x 5: gold at (1,1), (1,3), (3,1) and (3,3), around the center (2,2); each number 3 times plus one extra; resources balanced', () => {
   const { cellId } = boardGeometry(5);
   for (let seed = 1; seed <= 20; seed++) {
     const cells = generateCells(createRng(seed), 5);
     assert.deepEqual(
       cells.filter((c) => c.kind === 'gold').map((c) => c.id),
-      [cellId(1, 1), cellId(3, 3)]
+      [cellId(1, 1), cellId(1, 3), cellId(3, 1), cellId(3, 3)]
     );
     const numbers = tally(cells.map((c) => c.number));
     const extra = BOARD.numbers.filter((n) => numbers[n] === 4);

@@ -91,8 +91,10 @@ export const BOARD = {
     5: {
       gold: [
         [1, 1],
+        [1, 3],
+        [3, 1],
         [3, 3]
-      ], // (2,2) and (4,4) counting from 1, around the center cell (3,3)
+      ], // around the center cell (2,2): one near each corner, as on 6 x 6; no intersection touches two of them
       quadrants: false
     },
     6: {

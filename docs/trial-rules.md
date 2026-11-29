@@ -35,7 +35,7 @@ The board size is picked in the main menu: **4 x 4, 5 x 5 or 6 x 6** (default 6 
 - **6 x 6:** each quadrant has **1 gold cell** in its center and 8 resource cells: **2 wood, 2 stone, 2 grain, 2 iron**.
   - **Every cell has a number**, gold cells too. Each quadrant gets the numbers **3, 4, 5, 6, 8, 9, 10, 11** once, plus **one extra number** among **4, 5, 9 and 10** (a different one in each quadrant). The 9 numbers are shuffled over the quadrant's 9 cells.
   - On the whole board, 4, 5, 9 and 10 appear 5 times; 3, 6, 8 and 11 appear 4 times.
-- **5 x 5:** **2 gold cells**, at (2,2) and (4,4) counting from 1 (the center cell is (3,3)). The numbers 3–11 (no 7) appear 3 times each, plus one extra among 4, 5, 9 and 10. The 23 resource cells get 5 or 6 of each resource.
+- **5 x 5:** **4 gold cells**, at (1,1), (1,3), (3,1) and (3,3) counting from 0, around the center cell (2,2): one near each corner, and no intersection touches two of them. The numbers 3–11 (no 7) appear 3 times each, plus one extra among 4, 5, 9 and 10. The 21 resource cells get 5 of each resource, and one of them a sixth.
 - **4 x 4:** **1 gold cell**, one of the 4 center cells at random. Balanced by **quadrants** (2 x 2), so every corner start (the 4 inner intersections that keep start castles apart) has the same chances:
   - every quadrant has **wood and stone**, and no resource twice: wood, stone, grain and iron (the gold quadrant: wood, stone, gold and grain or iron);
   - every quadrant gets **one number of each odds**: one of 6 and 8, one of 5 and 9, one of 4 and 10, one of 3 and 11. On the whole board, each number appears twice.
@@ -91,7 +91,7 @@ Each building has an **attack** and a **defense** value (used in fights, added t
 
 ## B7. Troops and blocking
 
-- Troops live in **cells**: at most **4 troops per cell**, all players together. In fights, **each troop counts 2**.
+- Troops live in **cells**: at most **4 troops per cell**, all players together. In fights, **each troop counts 1** (`TROOPS.fightValue`).
 - Troops produce nothing. If one player has **4 troops in a cell**, the cell is **blocked**: rival buildings around it collect nothing from it.
 - **Recruit:** **2 troops for 2 grain**, in any of the 4 cells around one of your **castles** (fewer if the cell has less room).
 - **Move:** pick a cell of yours, how many of its troops, and a destination at any distance that **touches one of your buildings** (one of its 4 corners) and has room. Cost: **1 grain per troop and cell**. Troops pass through any cell.
